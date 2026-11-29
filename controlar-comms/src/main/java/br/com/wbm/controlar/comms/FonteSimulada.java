@@ -15,10 +15,14 @@ import java.util.Random;
  * Mestre de mentira para desenvolver e demonstrar sem hardware (plano, Etapa 4).
  * As válvulas andam devagar até o setpoint; algumas têm estados fixos para mostrar cada cor do card:
  * 4 = erro 3, 7 = sem comunicação (7), 9 = manual local (30), 12 = standby (150).
+ *
+ * <p>Os controles {@link #definirChanceTimeout} e {@link #definirMestreDesligado} podem ser
+ * mudados de outra thread (tela) enquanto o ciclo roda, para demonstrar falhas.
  */
 public final class FonteSimulada implements FonteDeDados {
     private final Random aleatorio;
-    private final double chanceTimeout;
+    private volatile double chanceTimeout;
+    private volatile boolean mestreDesligado;
     private final long atrasoMs;
     private final Clock relogio;
     private final int[] posicao = new int[21];
@@ -63,6 +67,9 @@ public final class FonteSimulada implements FonteDeDados {
         }
         long inicio = System.nanoTime();
         dormir(atrasoMs);
+        if (mestreDesligado) {
+            throw new FalhaComunicacao(ResultadoLeitura.TIMEOUT, "Simulador: mestre desligado, sem resposta");
+        }
         if (aleatorio.nextDouble() < chanceTimeout) {
             throw new FalhaComunicacao(ResultadoLeitura.TIMEOUT, "Simulador: mestre não respondeu");
         }
@@ -87,6 +94,19 @@ public final class FonteSimulada implements FonteDeDados {
             lista.add(new LeituraValvula(no, setpoint[no], posicao[no], erro, temperatura));
         }
         return Varredura.ok(relogio.instant(), (System.nanoTime() - inicio) / 1_000_000, lista);
+    }
+
+    /** Probabilidade (0 a 1) de cada varredura terminar em timeout. */
+    public void definirChanceTimeout(double chance) {
+        if (chance < 0 || chance > 1) {
+            throw new IllegalArgumentException("Chance deve estar entre 0 e 1");
+        }
+        this.chanceTimeout = chance;
+    }
+
+    /** Simula o mestre sem energia ou cabo RS-485 solto: toda leitura dá timeout. */
+    public void definirMestreDesligado(boolean desligado) {
+        this.mestreDesligado = desligado;
     }
 
     private static void dormir(long ms) {
