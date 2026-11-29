@@ -1,0 +1,132 @@
+package br.com.wbm.controlar.core;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.util.Objects;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Lê o mestre numa thread própria, em intervalos fixos, e avisa o ouvinte.
+ * A interface nunca espera a serial (ERS RNF02). Reconecta sozinho quando a porta cai (RF24, RNF04).
+ *
+ * <p>Os avisos chegam na thread de leitura: quem atualiza tela deve repassar
+ * para a thread da interface (no JavaFX, {@code Platform.runLater}).
+ */
+public final class ServicoLeitura implements AutoCloseable {
+
+    public interface Ouvinte {
+        void aoLerVarredura(Varredura varredura);
+
+        void aoMudarEstado(EstadoConexao estado, String detalhe);
+    }
+
+    private static final System.Logger LOG = System.getLogger(ServicoLeitura.class.getName());
+
+    private final FonteDeDados fonte;
+    private final int quantidade;
+    private final Duration intervalo;
+    private final Ouvinte ouvinte;
+    private final Clock relogio;
+    private ScheduledExecutorService executor;
+    private volatile EstadoConexao estado = EstadoConexao.DESCONECTADO;
+
+    public ServicoLeitura(FonteDeDados fonte, int quantidade, Duration intervalo, Ouvinte ouvinte) {
+        this(fonte, quantidade, intervalo, ouvinte, Clock.systemDefaultZone());
+    }
+
+    ServicoLeitura(FonteDeDados fonte, int quantidade, Duration intervalo, Ouvinte ouvinte, Clock relogio) {
+        this.fonte = Objects.requireNonNull(fonte);
+        this.ouvinte = Objects.requireNonNull(ouvinte);
+        this.intervalo = Objects.requireNonNull(intervalo);
+        this.relogio = Objects.requireNonNull(relogio);
+        if (quantidade < 1 || quantidade > 20) {
+            throw new IllegalArgumentException("Quantidade de válvulas deve estar entre 1 e 20");
+        }
+        this.quantidade = quantidade;
+    }
+
+    public synchronized void iniciar() {
+        if (executor != null) {
+            return;
+        }
+        executor = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "leitura-mestre");
+            t.setDaemon(true);
+            return t;
+        });
+        mudarEstado(EstadoConexao.CONECTANDO, fonte.descricao());
+        executor.scheduleWithFixedDelay(this::passo, 0, Math.max(1, intervalo.toMillis()), TimeUnit.MILLISECONDS);
+    }
+
+    public synchronized void parar() {
+        if (executor == null) {
+            return;
+        }
+        executor.shutdownNow();
+        try {
+            executor.awaitTermination(5, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        executor = null;
+        fonte.desconectar();
+        mudarEstado(EstadoConexao.DESCONECTADO, "");
+    }
+
+    public EstadoConexao estado() {
+        return estado;
+    }
+
+    /** Um passo do ciclo: conecta se preciso, senão lê. Visível para testes. */
+    void passo() {
+        try {
+            if (!fonte.conectado()) {
+                conectar();
+                return;
+            }
+            ler();
+        } catch (RuntimeException e) {
+            // Nunca deixar uma exceção matar o agendamento.
+            LOG.log(System.Logger.Level.ERROR, "Erro inesperado na leitura", e);
+        }
+    }
+
+    private void conectar() {
+        try {
+            fonte.conectar();
+            mudarEstado(EstadoConexao.CONECTADO, fonte.descricao());
+            ler();
+        } catch (FalhaComunicacao f) {
+            fonte.desconectar();
+            mudarEstado(EstadoConexao.RECONECTANDO, f.getMessage());
+        }
+    }
+
+    private void ler() {
+        long inicio = System.nanoTime();
+        Varredura v;
+        try {
+            v = fonte.lerVarredura(quantidade);
+        } catch (FalhaComunicacao f) {
+            long ms = (System.nanoTime() - inicio) / 1_000_000;
+            v = Varredura.falha(relogio.instant(), ms, f);
+            if (f.tipo().exigeReconexao()) {
+                fonte.desconectar();
+                mudarEstado(EstadoConexao.RECONECTANDO, f.getMessage());
+            }
+        }
+        ouvinte.aoLerVarredura(v);
+    }
+
+    private void mudarEstado(EstadoConexao novo, String detalhe) {
+        estado = novo;
+        ouvinte.aoMudarEstado(novo, detalhe);
+    }
+
+    @Override
+    public void close() {
+        parar();
+    }
+}

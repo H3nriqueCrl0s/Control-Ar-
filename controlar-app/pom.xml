@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>br.com.wbm.controlar</groupId>
+    <artifactId>controlar-monitor</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>controlar-app</artifactId>
+  <name>ControlAR Monitor - app</name>
+  <description>Interface JavaFX do ControlAR Monitor.</description>
+
+  <dependencies>
+    <dependency>
+      <groupId>br.com.wbm.controlar</groupId>
+      <artifactId>controlar-core</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>br.com.wbm.controlar</groupId>
+      <artifactId>controlar-comms</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.openjfx</groupId>
+      <artifactId>javafx-controls</artifactId>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <configuration>
+          <archive>
+            <manifest>
+              <mainClass>br.com.wbm.controlar.app.Principal</mainClass>
+              <addDefaultImplementationEntries>true</addDefaultImplementationEntries>
+            </manifest>
+          </archive>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.openjfx</groupId>
+        <artifactId>javafx-maven-plugin</artifactId>
+        <configuration>
+          <mainClass>br.com.wbm.controlar.app.Principal</mainClass>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>

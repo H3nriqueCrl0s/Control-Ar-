@@ -1,0 +1,34 @@
+.root {
+    -fx-font-family: "Segoe UI", "Inter", sans-serif;
+    -fx-font-size: 13px;
+    -fx-background-color: #f4f5f7;
+}
+.barra-conexao { -fx-background-color: white; -fx-border-color: transparent transparent #d9dce1 transparent; }
+.barra-estado { -fx-background-color: white; -fx-border-color: #d9dce1 transparent transparent transparent; }
+.barra-estado-info { -fx-text-fill: #6b7280; }
+.estado-ok { -fx-text-fill: #15803d; -fx-font-weight: bold; }
+.estado-alerta { -fx-text-fill: #b45309; -fx-font-weight: bold; }
+.scroll-pane, .scroll-pane > .viewport { -fx-background-color: transparent; }
+
+.card {
+    -fx-background-color: white;
+    -fx-background-radius: 8;
+    -fx-border-radius: 8;
+    -fx-border-width: 1 1 1 5;
+    -fx-border-color: #d9dce1;
+}
+.card-titulo { -fx-font-size: 15px; -fx-font-weight: bold; }
+.card-serie { -fx-text-fill: #6b7280; }
+.card-rotulo { -fx-text-fill: #6b7280; }
+.card-valor { -fx-font-weight: bold; }
+.card-rodape { -fx-text-fill: #6b7280; -fx-font-size: 11px; }
+
+.card-ok { -fx-border-color: #d9dce1 #d9dce1 #d9dce1 #16a34a; }
+.card-erro { -fx-border-color: #fca5a5 #fca5a5 #fca5a5 #dc2626; -fx-background-color: #fef2f2; }
+.card-erro .card-erro-texto { -fx-text-fill: #b91c1c; -fx-font-weight: bold; }
+.card-semcom { -fx-border-color: #d9dce1 #d9dce1 #d9dce1 #6b7280; -fx-background-color: #f3f4f6; }
+.card-simulacao { -fx-border-color: #d9dce1 #d9dce1 #d9dce1 #2563eb; }
+.card-manual { -fx-border-color: #fcd34d #fcd34d #fcd34d #d97706; -fx-background-color: #fffbeb; }
+.card-semresposta { -fx-border-color: #d9dce1 #d9dce1 #d9dce1 #9ca3af; -fx-opacity: 0.75; }
+.card-semresposta .card-erro-texto { -fx-text-fill: #b45309; -fx-font-weight: bold; }
+.card-aguardando { -fx-border-color: #d9dce1; }
