@@ -2,6 +2,7 @@ package br.com.wbm.controlar.app;
 
 import br.com.wbm.controlar.core.CategoriaErro;
 import br.com.wbm.controlar.core.CodigosErro;
+import br.com.wbm.controlar.core.IdadeDado;
 import br.com.wbm.controlar.core.LeituraValvula;
 import br.com.wbm.controlar.core.NumeroSerie;
 import br.com.wbm.controlar.core.ResultadoLeitura;
@@ -37,6 +38,8 @@ final class CardValvula extends VBox {
     private final Label temperatura = valor();
     private final Label estado = new Label("Aguardando leitura");
     private final Label rodape = new Label("");
+    private final Label idade = new Label("");
+    private final IdadeDado idadeDado = new IdadeDado();
     private CategoriaErro ultimaCategoria;
 
     CardValvula(int no, String serieInicial, Consumer<String> aoMudarSerie) {
@@ -71,6 +74,7 @@ final class CardValvula extends VBox {
         estado.setPrefWidth(176);
         estado.setMinHeight(Region.USE_PREF_SIZE);
         rodape.getStyleClass().add("card-rodape");
+        idade.getStyleClass().add("card-idade");
 
         GridPane grade = new GridPane();
         grade.setHgap(12);
@@ -78,7 +82,7 @@ final class CardValvula extends VBox {
         grade.addRow(0, rotulo("Setpoint"), setpoint);
         grade.addRow(1, rotulo("Posição"), posicao);
         grade.addRow(2, rotulo("Temperatura"), temperatura);
-        getChildren().addAll(topo, grade, estado, rodape);
+        getChildren().addAll(topo, grade, estado, idade, rodape);
     }
 
     /** Trava o nº de série durante o ciclo: ele já está no relatório. */
@@ -110,6 +114,7 @@ final class CardValvula extends VBox {
     void atualizar(Varredura v) {
         rodape.setText(HORA.format(v.horario()) + " · " + (v.sucesso() ? v.tempoRespostaMs() + " ms" : v.resultado().rotulo()));
         if (!v.sucesso()) {
+            idade.setText(idadeDado.texto(v.horario()));
             ultimaCategoria = null;
             marcar("card-semresposta");
             estado.setText(textoFalha(v.resultado()));
@@ -119,6 +124,8 @@ final class CardValvula extends VBox {
         if (l == null) {
             return;
         }
+        idadeDado.registrar(l, v.horario());
+        idade.setText(idadeDado.texto(v.horario()));
         setpoint.setText(l.emStandby() ? "standby" : l.setpoint() + " %");
         posicao.setText(l.posicao() + " %");
         temperatura.setText(l.temperatura() + " °C");
