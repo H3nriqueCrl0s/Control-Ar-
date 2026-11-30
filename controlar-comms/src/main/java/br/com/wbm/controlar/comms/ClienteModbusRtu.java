@@ -6,7 +6,7 @@ import br.com.wbm.controlar.core.ResultadoLeitura;
 
 import java.io.IOException;
 
-/** Mestre Modbus RTU somente leitura sobre um {@link CanalSerial}. */
+/** Mestre Modbus RTU sobre um {@link CanalSerial}: leituras e escrita de um registrador (setpoint). */
 public final class ClienteModbusRtu {
     private final CanalSerial canal;
     private final int deviceId;
@@ -32,6 +32,35 @@ public final class ClienteModbusRtu {
                 canal.limparEntrada();
                 canal.escrever(requisicao);
                 return lerResposta(funcao, quantidade);
+            } catch (IOException e) {
+                throw new FalhaComunicacao(ResultadoLeitura.PORTA_INDISPONIVEL, e.getMessage(), e);
+            } catch (FalhaComunicacao f) {
+                if (f.tipo() == ResultadoLeitura.EXCECAO_MODBUS || f.tipo() == ResultadoLeitura.PORTA_INDISPONIVEL) {
+                    throw f;
+                }
+                ultima = f;
+            }
+        }
+        throw ultima;
+    }
+
+    /**
+     * Escreve um registrador (função 06). Repete em timeout ou CRC: reescrever o mesmo valor não muda nada.
+     */
+    public void escrever(int endereco, int valor) throws FalhaComunicacao {
+        byte[] requisicao = QuadroModbus.requisicaoEscrita(deviceId, endereco, valor);
+        FalhaComunicacao ultima = null;
+        for (int t = 1; t <= tentativas; t++) {
+            try {
+                canal.limparEntrada();
+                canal.escrever(requisicao);
+                byte[] buf = new byte[8];
+                long inicio = System.nanoTime();
+                lerExato(buf, 0, 3, inicio);
+                int total = ((buf[1] & 0xFF) & 0x80) != 0 ? 5 : 8;
+                lerExato(buf, 3, total - 3, inicio);
+                QuadroModbus.conferirEcoEscrita(buf, total, requisicao);
+                return;
             } catch (IOException e) {
                 throw new FalhaComunicacao(ResultadoLeitura.PORTA_INDISPONIVEL, e.getMessage(), e);
             } catch (FalhaComunicacao f) {

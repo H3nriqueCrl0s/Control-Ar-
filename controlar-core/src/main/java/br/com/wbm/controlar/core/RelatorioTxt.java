@@ -82,6 +82,15 @@ public final class RelatorioTxt {
                 : String.join("; ", erros.stream().map(e -> e + " " + CodigosErro.descrever(e)).toList()));
         long falhas = linhas.size() - ok;
         campo(t, "Falhas de leitura", falhas == 0 ? "nenhuma" : falhas + " (sem resposta ou resposta invalida do mestre)");
+        List<RegistroCiclo.Comando> comandos = ciclo.comandos(no);
+        campo(t, "Setpoints enviados", comandos.isEmpty() ? "nenhum" : String.valueOf(comandos.size()));
+        if (!comandos.isEmpty()) {
+            t.append('\n').append("SETPOINTS ENVIADOS PELO APP (operador ").append(ciclo.configuracao().operador()).append(")\n");
+            for (RegistroCiclo.Comando c : comandos) {
+                t.append(String.format(Locale.ROOT, "%s  %-22s %s\n", dh.format(c.horario()),
+                        ComandoSetpoint.descrever(c.valor()), c.sucesso() ? "OK (mestre recebeu)" : "FALHOU: " + c.detalhe()));
+            }
+        }
         return t.toString();
     }
 

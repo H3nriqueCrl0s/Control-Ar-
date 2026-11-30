@@ -14,6 +14,8 @@ final class EscravoModbusFalso implements CanalSerial {
     enum Defeito { NENHUM, MUDO, CRC_ERRADO, EXCECAO_ENDERECO, PORTA_CAI }
 
     final Map<Integer, Integer> registradores = new HashMap<>();
+    /** Registradores 4xxxx (setpoints), escritos pela função 06. */
+    final Map<Integer, Integer> holding = new HashMap<>();
     final List<byte[]> requisicoes = new ArrayList<>();
     final int deviceId;
     Defeito defeito = Defeito.NENHUM;
@@ -69,7 +71,10 @@ final class EscravoModbusFalso implements CanalSerial {
         int endereco = ((q[2] & 0xFF) << 8) | (q[3] & 0xFF);
         int qtd = ((q[4] & 0xFF) << 8) | (q[5] & 0xFF);
         byte[] r;
-        if (d == Defeito.EXCECAO_ENDERECO || (funcao != 3 && funcao != 4)) {
+        if (funcao == 6 && d != Defeito.EXCECAO_ENDERECO) {
+            holding.put(endereco, qtd);
+            r = java.util.Arrays.copyOf(q, 8);
+        } else if (d == Defeito.EXCECAO_ENDERECO || (funcao != 3 && funcao != 4)) {
             r = new byte[]{(byte) deviceId, (byte) (funcao | 0x80), (byte) (funcao != 3 && funcao != 4 ? 1 : 2), 0, 0};
         } else {
             r = new byte[5 + 2 * qtd];

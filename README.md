@@ -1,6 +1,6 @@
 # ControlAR Monitor
 
-Aplicativo de PC, **somente leitura**, que lê o ESP32 mestre ControlAR pela RS-485 (Modbus RTU) e mostra as válvulas em cards. Ele nunca escreve no mestre: o código só sabe montar as funções Modbus 03 e 04.
+Aplicativo de PC que lê o ESP32 mestre ControlAR pela RS-485 (Modbus RTU), mostra as válvulas em cards e permite enviar o setpoint de uma válvula. A leitura usa as funções 03/04; a única escrita é o setpoint (função 06, registradores 40001 a 40020), sempre com confirmação do operador.
 
 Situação: **Etapas 4 e 6 do plano** com dados simulados (interface, ciclo de monitoramento e relatórios .txt). A leitura do mestre real está pronta, mas só vai ser validada na bancada (Etapas 2 e 5).
 
@@ -46,6 +46,15 @@ O simulador mostra de propósito todos os estados do card: válvula 4 com erro, 
 
 - **Home:** um card por válvula com setpoint, posição, temperatura, código de erro, hora e tempo de resposta (ms). No campo **NS** de cada card vai o número de série de 4 dígitos (zeros à esquerda são mantidos; com menos de 4 dígitos o campo fica laranja). A barra de baixo mostra o estado da conexão, um resumo (ok, com erro, sem comunicação) e o tempo da última leitura.
 - **Configuração avançada:** paridade, data bits, stop bits, timeout, tentativas, intervalo entre leituras e função de leitura (03 ou 04), com botão **Restaurar padrão**. Esses campos travam enquanto está conectado. A tela mostra também o mapa de registradores em uso.
+
+### Enviar setpoint
+
+Com o app conectado, cada card tem o campo **Novo SP** e o botão **Enviar**. Digite o valor e confirme na janela que aparece. O app escreve no registrador 40001 + (válvula − 1) do mestre (função 06) e o mestre repassa pelo LoRa. Valores aceitos, os mesmos do firmware rev2_4:
+
+- **1 a 100**: setpoint em %;
+- **150**: standby; **199**: reset de erros; **250**: reset do erro 6.
+
+O app recusa 0 e 200 (o mestre ignora o 0 e recusa o 200, que coloca a válvula em setup). O card mostra "Setpoint X enviado às HH:MM:SS" quando o mestre confirma o recebimento, ou o motivo da falha. Isso confirma que o mestre recebeu, não que a válvula já chegou lá: acompanhe pela posição e pelo "mudou há". Com o mestre em **simulação** (códigos 20 a 27) ele ignora setpoint vindo do Modbus, e a confirmação avisa. Durante um ciclo, cada envio vai para o relatório da válvula, com horário e resultado.
 
 ### Ciclo de monitoramento e relatórios
 
@@ -101,7 +110,7 @@ O resultado fica em `instalador\build\saida`. A versão do instalador vem do `po
 | Módulo | O que tem | Depende de |
 |---|---|---|
 | `controlar-core` | Modelo (leitura, varredura, configuração serial), mapa de registradores, códigos de erro, `ServicoLeitura` (thread de leitura e reconexão) e a interface `FonteDeDados` | nada |
-| `controlar-comms` | Modbus RTU somente leitura (`QuadroModbus`, `ClienteModbusRtu`), porta serial (`CanalJSerialComm`), `FonteModbusRtu` (mestre real) e `FonteSimulada` | core, jSerialComm |
+| `controlar-comms` | Modbus RTU: leitura 03/04 e escrita do setpoint 06 (`QuadroModbus`, `ClienteModbusRtu`), porta serial (`CanalJSerialComm`), `FonteModbusRtu` (mestre real) e `FonteSimulada` | core, jSerialComm |
 | `controlar-app` | Interface JavaFX: barra de conexão, cards, barra de estado | core, comms, JavaFX |
 
 A interface só conhece `FonteDeDados`. Trocar o simulador pelo mestre real não muda nada na tela.
@@ -115,7 +124,7 @@ O mapa fica em `controlar-core/src/main/resources/registradores.properties` e é
 - copie o arquivo para a pasta de onde o app é executado e edite, ou
 - rode com `-Dcontrolar.mapa=C:\caminho\registradores.properties`.
 
-O app recusa qualquer registrador fora de 30001 a 39999, então não há como apontar para os registradores de comando (4xxxx).
+O mapa de leitura recusa qualquer registrador fora de 30001 a 39999. A escrita fica fixa no setpoint (40001 a 40020, `ComandoSetpoint`) e não é configurável.
 
 Cada varredura faz 4 requisições, uma por bloco (erro, posição, temperatura, setpoint), com todas as válvulas do ciclo. O tempo em ms no card é o tempo da varredura inteira.
 

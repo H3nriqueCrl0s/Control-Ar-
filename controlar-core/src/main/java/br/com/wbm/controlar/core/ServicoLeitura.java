@@ -3,6 +3,7 @@ package br.com.wbm.controlar.core;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -73,6 +74,34 @@ public final class ServicoLeitura implements AutoCloseable {
         executor = null;
         fonte.desconectar();
         mudarEstado(EstadoConexao.DESCONECTADO, "");
+    }
+
+    /**
+     * Envia um setpoint pela mesma thread da leitura, entre duas varreduras, para nunca
+     * disputar a porta serial. O resultado chega na thread de leitura.
+     */
+    public synchronized CompletableFuture<Void> enviarSetpoint(int valvula, int valor) {
+        ComandoSetpoint.validar(valvula, valor);
+        CompletableFuture<Void> resultado = new CompletableFuture<>();
+        if (executor == null) {
+            resultado.completeExceptionally(new IllegalStateException("Não conectado ao mestre"));
+            return resultado;
+        }
+        executor.execute(() -> {
+            try {
+                if (!fonte.conectado()) {
+                    throw new FalhaComunicacao(ResultadoLeitura.PORTA_INDISPONIVEL, "Não conectado ao mestre");
+                }
+                fonte.escreverSetpoint(valvula, valor);
+                LOG.log(System.Logger.Level.INFO, "Setpoint {0} enviado para a válvula {1}",
+                        ComandoSetpoint.descrever(valor), valvula);
+                resultado.complete(null);
+            } catch (FalhaComunicacao | RuntimeException e) {
+                LOG.log(System.Logger.Level.WARNING, "Falha ao enviar setpoint para a válvula " + valvula, e);
+                resultado.completeExceptionally(e);
+            }
+        });
+        return resultado;
     }
 
     public EstadoConexao estado() {

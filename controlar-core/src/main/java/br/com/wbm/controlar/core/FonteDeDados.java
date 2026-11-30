@@ -17,6 +17,14 @@ public interface FonteDeDados extends AutoCloseable {
     /** Lê as válvulas 1 a {@code quantidade}. */
     Varredura lerVarredura(int quantidade) throws FalhaComunicacao;
 
+    /**
+     * Escreve o setpoint de uma válvula no mestre (função 06). Já validado com {@link ComandoSetpoint}.
+     * Fontes que não aceitam comando recusam.
+     */
+    default void escreverSetpoint(int valvula, int valor) throws FalhaComunicacao {
+        throw new FalhaComunicacao(ResultadoLeitura.RESPOSTA_INVALIDA, "Esta fonte não aceita comandos");
+    }
+
     /** Texto para o relatório e para a barra de estado. */
     String descricao();
 

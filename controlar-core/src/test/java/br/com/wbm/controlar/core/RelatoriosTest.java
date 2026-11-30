@@ -117,4 +117,21 @@ class RelatoriosTest {
                 Map.of(1, new NumeroSerie("0001"), 2, new NumeroSerie("0001")), Optional.empty(), p));
         assertThrows(IllegalArgumentException.class, () -> new ConfiguracaoCiclo("Ana", Map.of(1, new NumeroSerie("0001")), Optional.of(Duration.ZERO), p));
     }
+
+    @Test
+    void relatorioListaSetpointsEnviados() {
+        RegistroCiclo c = new RegistroCiclo(config(Path.of("."), Duration.ofSeconds(30)), T0);
+        c.registrar(ok(2, 49, 0));
+        c.registrarComando(new RegistroCiclo.Comando(T0.plusSeconds(5), 3, 80, true, ""));
+        c.registrarComando(new RegistroCiclo.Comando(T0.plusSeconds(8), 3, 150, false, "Timeout"));
+        c.registrarComando(new RegistroCiclo.Comando(T0.plusSeconds(9), 5, 20, true, ""));
+        c.finalizar(T0.plusSeconds(30), RegistroCiclo.MotivoFim.DURACAO_ATINGIDA);
+
+        String t = RelatorioTxt.gerar(c, 3, CTX);
+        assertTrue(t.contains("Setpoints enviados : 2\n"), t);
+        assertTrue(t.contains("SETPOINTS ENVIADOS PELO APP (operador Fulano da Silva)\n"), t);
+        assertTrue(t.contains("01/12/2026 14:30:10  80 %                   OK (mestre recebeu)\n"), t);
+        assertTrue(t.contains("01/12/2026 14:30:13  150 (standby)          FALHOU: Timeout\n"), t);
+        assertTrue(RelatorioTxt.gerar(c, 5, CTX).contains("Setpoints enviados : 1\n"));
+    }
 }

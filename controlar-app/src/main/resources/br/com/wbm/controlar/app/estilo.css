@@ -52,3 +52,8 @@
 .card-no-ciclo .card-titulo { -fx-text-fill: #1d4ed8; }
 .card-no-ciclo .card-serie { -fx-background-color: #eef2ff; -fx-text-fill: #1d4ed8; -fx-font-weight: bold; }
 .dialogo-erro { -fx-text-fill: #b91c1c; -fx-font-weight: bold; }
+.botao-enviar { -fx-font-size: 11px; -fx-padding: 2 8 2 8; }
+.card-comando { -fx-font-size: 11px; }
+.comando-ok { -fx-text-fill: #1d4ed8; -fx-font-weight: bold; }
+.comando-falha { -fx-text-fill: #b91c1c; -fx-font-weight: bold; }
+.comando-enviando { -fx-text-fill: #6b7280; }

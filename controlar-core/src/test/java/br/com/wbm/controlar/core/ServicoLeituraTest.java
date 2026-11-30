@@ -11,7 +11,9 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -23,6 +25,12 @@ class ServicoLeituraTest {
         final Deque<Object> roteiroLeitura = new ArrayDeque<>();
         boolean conectado;
         int desconexoes;
+        final List<int[]> setpoints = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+        @Override
+        public void escreverSetpoint(int valvula, int valor) {
+            setpoints.add(new int[]{valvula, valor});
+        }
 
         @Override
         public void conectar() throws FalhaComunicacao {
@@ -135,5 +143,24 @@ class ServicoLeituraTest {
         }
         assertTrue(r.varreduras.size() >= 3);
         assertEquals(EstadoConexao.DESCONECTADO, r.estados.get(r.estados.size() - 1));
+    }
+
+    @Test
+    void enviaSetpointNaThreadDeLeitura() throws Exception {
+        FonteRoteiro f = new FonteRoteiro();
+        Registro r = new Registro();
+        try (ServicoLeitura s = new ServicoLeitura(f, 1, Duration.ofMillis(10), r)) {
+            assertThrows(java.util.concurrent.ExecutionException.class,
+                    () -> s.enviarSetpoint(3, 40).get(1, java.util.concurrent.TimeUnit.SECONDS));
+            s.iniciar();
+            long limite = System.currentTimeMillis() + 2000;
+            while (!f.conectado && System.currentTimeMillis() < limite) {
+                Thread.sleep(10);
+            }
+            s.enviarSetpoint(3, 40).get(2, java.util.concurrent.TimeUnit.SECONDS);
+            assertThrows(IllegalArgumentException.class, () -> s.enviarSetpoint(3, 200));
+        }
+        assertEquals(1, f.setpoints.size());
+        assertArrayEquals(new int[]{3, 40}, f.setpoints.get(0));
     }
 }

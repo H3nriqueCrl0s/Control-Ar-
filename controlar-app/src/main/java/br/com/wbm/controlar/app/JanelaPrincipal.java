@@ -4,6 +4,7 @@ import br.com.wbm.controlar.comms.FonteModbusRtu;
 import br.com.wbm.controlar.comms.FonteSimulada;
 import br.com.wbm.controlar.comms.PortasSeriais;
 import br.com.wbm.controlar.core.CategoriaErro;
+import br.com.wbm.controlar.core.ComandoSetpoint;
 import br.com.wbm.controlar.core.ConfiguracaoCiclo;
 import br.com.wbm.controlar.core.ConfiguracaoSerial;
 import br.com.wbm.controlar.core.GeradorRelatorios;
@@ -21,6 +22,7 @@ import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
@@ -128,6 +130,7 @@ public final class JanelaPrincipal extends Application {
         barra.getStyleClass().add("barra-conexao");
 
         grade.setPadding(new Insets(12));
+        grade.setRowValignment(javafx.geometry.VPos.TOP);
         ScrollPane rolagem = new ScrollPane(grade);
         rolagem.setFitToWidth(true);
         montarCards(quantidade.getValue());
@@ -181,7 +184,7 @@ public final class JanelaPrincipal extends Application {
         cards.clear();
         for (int no = 1; no <= n; no++) {
             int este = no;
-            cards.add(new CardValvula(no, series.get(no), s -> series.put(este, s)));
+            cards.add(new CardValvula(no, series.get(no), s -> series.put(este, s), this::enviarSetpoint));
         }
         grade.getChildren().setAll(cards);
         resumo.setText("");
@@ -240,9 +243,53 @@ public final class JanelaPrincipal extends Application {
                     }
                 });
         habilitarCampos(false);
+        cards.forEach(c -> c.definirComandoHabilitado(true));
         conectar.setText("Desconectar");
         ciclo.setDisable(false);
         servico.iniciar();
+    }
+
+    /** Confirma com o operador e manda o setpoint pela thread de leitura. */
+    private void enviarSetpoint(CardValvula card, String digitado) {
+        ServicoLeitura s = servico;
+        if (s == null) {
+            return;
+        }
+        int valor;
+        try {
+            valor = Integer.parseInt(digitado.strip());
+            ComandoSetpoint.validar(card.no(), valor);
+        } catch (IllegalArgumentException e) {
+            erro("Setpoint inválido", e instanceof NumberFormatException
+                    ? "Digite o setpoint: 1 a 100, 150 (standby), 199 (reset de erros) ou 250 (reset do erro 6)."
+                    : e.getMessage());
+            return;
+        }
+        String texto = "Válvula " + card.no() + ": enviar setpoint " + ComandoSetpoint.descrever(valor)
+                + "?\n\nO mestre ID " + cfgAtual.deviceId() + " recebe o valor no registrador "
+                + ComandoSetpoint.registrador(card.no()) + " e manda para a válvula pelo LoRa.";
+        if (card.categoriaAtual() == CategoriaErro.SIMULACAO) {
+            texto += "\n\nAtenção: o mestre está em SIMULAÇÃO e ignora setpoint vindo do Modbus.";
+        }
+        ButtonType enviarBt = new ButtonType("Enviar", javafx.scene.control.ButtonBar.ButtonData.OK_DONE);
+        ButtonType cancelarBt = new ButtonType("Cancelar", javafx.scene.control.ButtonBar.ButtonData.CANCEL_CLOSE);
+        Alert confirma = new Alert(Alert.AlertType.CONFIRMATION, texto, enviarBt, cancelarBt);
+        confirma.setHeaderText("Confirmar envio de setpoint");
+        confirma.initOwner(cena.getWindow());
+        if (confirma.showAndWait().orElse(cancelarBt) != enviarBt || servico != s) {
+            return;
+        }
+        card.mostrarEnviando(valor);
+        RegistroCiclo cicloNoEnvio = cicloAtual;
+        s.enviarSetpoint(card.no(), valor).whenComplete((ok, erro) -> Platform.runLater(() -> {
+            Instant agora = Instant.now();
+            Throwable causa = erro instanceof java.util.concurrent.CompletionException ? erro.getCause() : erro;
+            String detalhe = causa == null ? "" : causa.getMessage();
+            card.mostrarComando(valor, agora, causa == null, detalhe);
+            if (cicloNoEnvio != null) {
+                cicloNoEnvio.registrarComando(new RegistroCiclo.Comando(agora, card.no(), valor, causa == null, detalhe));
+            }
+        }));
     }
 
     private void mostrar(Varredura v) {

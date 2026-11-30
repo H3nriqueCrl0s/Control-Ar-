@@ -2,6 +2,7 @@ package br.com.wbm.controlar.app;
 
 import br.com.wbm.controlar.core.CategoriaErro;
 import br.com.wbm.controlar.core.CodigosErro;
+import br.com.wbm.controlar.core.ComandoSetpoint;
 import br.com.wbm.controlar.core.IdadeDado;
 import br.com.wbm.controlar.core.LeituraValvula;
 import br.com.wbm.controlar.core.NumeroSerie;
@@ -9,6 +10,7 @@ import br.com.wbm.controlar.core.ResultadoLeitura;
 import br.com.wbm.controlar.core.Varredura;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TextFormatter;
@@ -20,6 +22,7 @@ import javafx.scene.layout.VBox;
 
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.time.Instant;
 import java.util.function.Consumer;
 
 /**
@@ -40,9 +43,21 @@ final class CardValvula extends VBox {
     private final Label rodape = new Label("");
     private final Label idade = new Label("");
     private IdadeDado idadeDado = new IdadeDado();
+    private final TextField novoSetpoint = new TextField();
+    private final Button enviar = new Button("Enviar");
+    private final Label comando = new Label("");
     private CategoriaErro ultimaCategoria;
 
+    /** Quem envia o setpoint de fato (a janela, que confirma com o operador e fala com o serviço). */
+    interface EnvioSetpoint {
+        void enviar(CardValvula card, String valorDigitado);
+    }
+
     CardValvula(int no, String serieInicial, Consumer<String> aoMudarSerie) {
+        this(no, serieInicial, aoMudarSerie, null);
+    }
+
+    CardValvula(int no, String serieInicial, Consumer<String> aoMudarSerie, EnvioSetpoint envio) {
         this.no = no;
         getStyleClass().addAll("card", "card-aguardando");
         setPadding(new Insets(10));
@@ -82,7 +97,36 @@ final class CardValvula extends VBox {
         grade.addRow(0, rotulo("Setpoint"), setpoint);
         grade.addRow(1, rotulo("Posição"), posicao);
         grade.addRow(2, rotulo("Temperatura"), temperatura);
-        getChildren().addAll(topo, grade, estado, idade, rodape);
+        novoSetpoint.setPromptText("SP");
+        novoSetpoint.setPrefColumnCount(3);
+        novoSetpoint.setMaxWidth(52);
+        novoSetpoint.getStyleClass().add("card-serie");
+        novoSetpoint.setTextFormatter(new TextFormatter<String>(m -> m.getControlNewText().matches("\\d{0,3}") ? m : null));
+        enviar.getStyleClass().add("botao-enviar");
+        Runnable acao = () -> {
+            if (envio != null && !enviar.isDisabled()) {
+                envio.enviar(this, novoSetpoint.getText());
+            }
+        };
+        enviar.setOnAction(e -> acao.run());
+        novoSetpoint.setOnAction(e -> acao.run());
+        Label rotuloSp = rotulo("Novo SP");
+        enviar.setMinWidth(Region.USE_PREF_SIZE);
+        rotuloSp.setMinWidth(Region.USE_PREF_SIZE);
+        HBox linhaComando = new HBox(6, rotuloSp, novoSetpoint, enviar);
+        linhaComando.setAlignment(Pos.CENTER_LEFT);
+        comando.getStyleClass().add("card-comando");
+        comando.setWrapText(true);
+        comando.setPrefWidth(176);
+        comando.setMinHeight(Region.USE_PREF_SIZE);
+        comando.setManaged(false);
+        comando.setVisible(false);
+        definirComandoHabilitado(false);
+        if (envio == null) {
+            linhaComando.setManaged(false);
+            linhaComando.setVisible(false);
+        }
+        getChildren().addAll(topo, grade, estado, idade, rodape, linhaComando, comando);
     }
 
     /** Trava o nº de série durante o ciclo: ele já está no relatório. */
@@ -92,6 +136,36 @@ final class CardValvula extends VBox {
 
     void definirSerie(String valor) {
         serie.setText(valor == null ? "" : valor);
+    }
+
+    /** O envio de setpoint só fica liberado com o mestre conectado. */
+    void definirComandoHabilitado(boolean habilitado) {
+        novoSetpoint.setDisable(!habilitado);
+        enviar.setDisable(!habilitado);
+    }
+
+    /** Mostra no card o resultado do último setpoint enviado. */
+    void mostrarComando(int valor, Instant quando, boolean sucesso, String detalhe) {
+        comando.getStyleClass().removeAll("comando-ok", "comando-falha", "comando-enviando");
+        String hora = HORA.format(quando);
+        if (sucesso) {
+            comando.setText("Setpoint " + ComandoSetpoint.descrever(valor) + " enviado às " + hora);
+            comando.getStyleClass().add("comando-ok");
+            novoSetpoint.clear();
+        } else {
+            comando.setText("Falha ao enviar " + ComandoSetpoint.descrever(valor) + " às " + hora + ": " + detalhe);
+            comando.getStyleClass().add("comando-falha");
+        }
+        comando.setManaged(true);
+        comando.setVisible(true);
+    }
+
+    void mostrarEnviando(int valor) {
+        comando.getStyleClass().removeAll("comando-ok", "comando-falha", "comando-enviando");
+        comando.getStyleClass().add("comando-enviando");
+        comando.setText("Enviando " + ComandoSetpoint.descrever(valor) + "…");
+        comando.setManaged(true);
+        comando.setVisible(true);
     }
 
     /** Destaca as válvulas que estão no ciclo em andamento. */
@@ -112,6 +186,10 @@ final class CardValvula extends VBox {
         idade.setText("");
         idadeDado = new IdadeDado();
         ultimaCategoria = null;
+        comando.setText("");
+        comando.setManaged(false);
+        comando.setVisible(false);
+        definirComandoHabilitado(false);
         marcar("card-aguardando");
     }
 

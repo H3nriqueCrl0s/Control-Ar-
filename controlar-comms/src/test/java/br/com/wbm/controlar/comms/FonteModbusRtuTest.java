@@ -110,4 +110,30 @@ class FonteModbusRtuTest {
         assertEquals(ResultadoLeitura.PORTA_INDISPONIVEL,
                 assertThrows(FalhaComunicacao.class, () -> fonte.lerVarredura(1)).tipo());
     }
+
+    @Test
+    void escreveSetpointNoRegistradorDaValvula() throws FalhaComunicacao {
+        fonte.conectar();
+        fonte.escreverSetpoint(12, 50);
+        assertEquals(50, mestre.holding.get(11));
+        byte[] ultima = mestre.requisicoes.get(mestre.requisicoes.size() - 1);
+        assertEquals(6, ultima[1]);
+    }
+
+    @Test
+    void recusaSetpointQueOMestreNaoAceita() throws FalhaComunicacao {
+        fonte.conectar();
+        int antes = mestre.requisicoes.size();
+        assertThrows(IllegalArgumentException.class, () -> fonte.escreverSetpoint(1, 200));
+        assertThrows(IllegalArgumentException.class, () -> fonte.escreverSetpoint(1, 0));
+        assertEquals(antes, mestre.requisicoes.size());
+    }
+
+    @Test
+    void excecaoNaEscritaChegaAoApp() throws FalhaComunicacao {
+        fonte.conectar();
+        mestre.defeitoPor(EscravoModbusFalso.Defeito.EXCECAO_ENDERECO, 1);
+        FalhaComunicacao f = assertThrows(FalhaComunicacao.class, () -> fonte.escreverSetpoint(1, 30));
+        assertEquals(ResultadoLeitura.EXCECAO_MODBUS, f.tipo());
+    }
 }
