@@ -169,8 +169,8 @@ final class CardValvula extends VBox {
     private static String classe(CategoriaErro c) {
         return switch (c) {
             case OK -> "card-ok";
-            case ERRO_VALVULA, DESCONHECIDO -> "card-erro";
-            case SEM_COMUNICACAO -> "card-semcom";
+            // Pedido do operador: vermelho para qualquer problema da válvula, inclusive sem comunicação (7).
+            case ERRO_VALVULA, DESCONHECIDO, SEM_COMUNICACAO -> "card-erro";
             case SIMULACAO -> "card-simulacao";
             case MANUAL_LOCAL -> "card-manual";
         };
