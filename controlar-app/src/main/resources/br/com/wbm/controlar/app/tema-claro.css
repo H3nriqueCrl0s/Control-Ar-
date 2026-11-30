@@ -1,0 +1,39 @@
+/* Tema claro: só cores. O layout fica em estilo.css. */
+.root {
+    -fx-base: #eef1f5;
+    -fx-background: #f4f6f9;
+    -fx-control-inner-background: #ffffff;
+    -fx-control-inner-background-alt: #f7f9fb;
+    -fx-accent: #2563eb;
+    -fx-focus-color: #2563eb;
+    -fx-faint-focus-color: #2563eb22;
+    -fx-text-base-color: #1f2937;
+    -fx-text-background-color: #1f2937;
+    -fx-prompt-text-fill: #9ca3af;
+
+    -c-fundo: #eef1f5;
+    -c-lateral: #ffffff;
+    -c-painel: #ffffff;
+    -c-painel-borda: #dde2e9;
+    -c-card: #ffffff;
+    -c-card-borda: #d9dee6;
+    -c-texto: #1f2937;
+    -c-texto-2: #5b6573;
+    -c-texto-3: #8a94a3;
+    -c-acento: #2563eb;
+    -c-selecao: #e3edfd;
+    -c-ok: #16a34a;
+    -c-ok-fundo: #e3f7ea;
+    -c-ok-borda: #86d9a3;
+    -c-erro: #dc2626;
+    -c-erro-fundo: #fde8e8;
+    -c-erro-borda: #f3a3a3;
+    -c-manual: #d97706;
+    -c-manual-fundo: #fff6e0;
+    -c-manual-borda: #f2c76b;
+    -c-sim: #2563eb;
+    -c-chip-ok: #d4f3df;
+    -c-chip-ok-texto: #166534;
+    -c-botao-ok: #16a34a;
+    -c-botao-perigo: #dc2626;
+}

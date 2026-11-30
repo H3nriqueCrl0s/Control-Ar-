@@ -95,7 +95,7 @@ final class DialogoCiclo extends Dialog<ConfiguracaoCiclo> {
         conteudo.setPrefWidth(620);
         getDialogPane().setContent(conteudo);
         getDialogPane().getButtonTypes().setAll(INICIAR, ButtonType.CANCEL);
-        getDialogPane().getStylesheets().add(getClass().getResource("estilo.css").toExternalForm());
+        Tema.aplicar(this);
 
         // Valida antes de fechar: com erro, o diálogo fica aberto e mostra o motivo.
         getDialogPane().lookupButton(INICIAR).addEventFilter(ActionEvent.ACTION, e -> {

@@ -47,9 +47,19 @@ O simulador mostra de propósito todos os estados do card: válvula 4 com erro, 
 - **Home:** um card por válvula com setpoint, posição, temperatura, código de erro, hora e tempo de resposta (ms). No campo **NS** de cada card vai o número de série de 4 dígitos (zeros à esquerda são mantidos; com menos de 4 dígitos o campo fica laranja). A barra de baixo mostra o estado da conexão, um resumo (ok, com erro, sem comunicação) e o tempo da última leitura.
 - **Configuração avançada:** paridade, data bits, stop bits, timeout, tentativas, intervalo entre leituras e função de leitura (03 ou 04), com botão **Restaurar padrão**. Esses campos travam enquanto está conectado. A tela mostra também o mapa de registradores em uso.
 
+### Visual e tema
+
+A tela tem um menu lateral (**Visão Geral** e **Configurações**). A Visão Geral junta a conexão com o mestre, as informações do mestre, os cards das válvulas, o **Controle da Válvula** e o **Log de Eventos**. O botão no pé do menu alterna entre tema **escuro** e **claro**; a escolha fica salva para a próxima vez.
+
+| Tema escuro | Tema claro |
+|---|---|
+| ![Tema escuro](docs/previa_tema_escuro.png) | ![Tema claro](docs/previa_tema_claro.png) |
+
+Cada card mostra Online (mestre falando com a válvula) ou Offline (erro 7), setpoint, posição, temperatura, modo (Automático, Manual local ou Simulação), erros, nº de série e há quanto tempo o dado mudou. Clicar num card escolhe a válvula no Controle da Válvula. O Log de Eventos mostra conexão, falhas de comunicação, setpoints enviados e mudanças de erro, setpoint e posição (só na tela, até 1000 linhas).
+
 ### Enviar setpoint
 
-Com o app conectado, cada card tem o campo **Novo SP** e o botão **Enviar**. Digite o valor e confirme na janela que aparece. O app escreve no registrador 40001 + (válvula − 1) do mestre (função 06) e o mestre repassa pelo LoRa. Valores aceitos, os mesmos do firmware rev2_4:
+Com o app conectado, escolha a válvula no **Controle da Válvula** (ou clique no card), digite o setpoint ou use um atalho (25, 50, 75, 100 %, Standby, Reset erros), clique em **Enviar Setpoint** e confirme na janela que aparece. O app escreve no registrador 40001 + (válvula − 1) do mestre (função 06) e o mestre repassa pelo LoRa. Valores aceitos, os mesmos do firmware rev2_4:
 
 - **1 a 100**: setpoint em %;
 - **150**: standby; **199**: reset de erros; **250**: reset do erro 6.

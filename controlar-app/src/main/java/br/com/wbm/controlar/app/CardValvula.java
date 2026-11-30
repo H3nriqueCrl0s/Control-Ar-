@@ -10,7 +10,6 @@ import br.com.wbm.controlar.core.ResultadoLeitura;
 import br.com.wbm.controlar.core.Varredura;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TextFormatter;
@@ -20,14 +19,16 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
+import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
-import java.time.Instant;
+import java.util.Optional;
 import java.util.function.Consumer;
 
 /**
- * Card de uma válvula na Home (ERS RF09 a RF11, RF13). Só deve ser mexido na thread do JavaFX.
- * Numa falha do mestre, os últimos valores ficam visíveis, esmaecidos, com o motivo da falha.
+ * Card de uma válvula na Visão Geral (ERS RF09 a RF11, RF13, RF26). Só deve ser mexido na thread do JavaFX.
+ * Cor: verde sem erro, vermelho com problema, amarelo em manual local; em simulação, a cor do erro de base
+ * com borda azul. Clicar no card seleciona a válvula no painel de controle.
  */
 final class CardValvula extends VBox {
     private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.systemDefault());
@@ -36,41 +37,44 @@ final class CardValvula extends VBox {
 
     private final int no;
     private final TextField serie = new TextField();
+    private final Label status = new Label("Aguardando");
+    private final Label ponto = new Label("●");
     private final Label setpoint = valor();
     private final Label posicao = valor();
     private final Label temperatura = valor();
-    private final Label estado = new Label("Aguardando leitura");
-    private final Label rodape = new Label("");
+    private final Label modo = new Label("--");
+    private final Label erros = new Label("Aguardando leitura");
     private final Label idade = new Label("");
-    private IdadeDado idadeDado = new IdadeDado();
-    private final TextField novoSetpoint = new TextField();
-    private final Button enviar = new Button("Enviar");
+    private final Label rodape = new Label("");
     private final Label comando = new Label("");
+    private IdadeDado idadeDado = new IdadeDado();
     private CategoriaErro ultimaCategoria;
-
-    /** Quem envia o setpoint de fato (a janela, que confirma com o operador e fala com o serviço). */
-    interface EnvioSetpoint {
-        void enviar(CardValvula card, String valorDigitado);
-    }
+    private LeituraValvula ultimaLeitura;
 
     CardValvula(int no, String serieInicial, Consumer<String> aoMudarSerie) {
         this(no, serieInicial, aoMudarSerie, null);
     }
 
-    CardValvula(int no, String serieInicial, Consumer<String> aoMudarSerie, EnvioSetpoint envio) {
+    CardValvula(int no, String serieInicial, Consumer<String> aoMudarSerie, Consumer<CardValvula> aoSelecionar) {
         this.no = no;
         getStyleClass().addAll("card", "card-aguardando");
-        setPadding(new Insets(10));
+        setPadding(new Insets(12, 14, 10, 14));
         setSpacing(6);
-        setPrefWidth(200);
+        setPrefWidth(262);
+        setMinWidth(262);
+        setMaxWidth(262);
 
-        Label titulo = new Label("Válvula " + no);
+        Label titulo = new Label("Válvula %02d".formatted(no));
         titulo.getStyleClass().add("card-titulo");
-        Label ns = new Label("NS");
-        ns.getStyleClass().add("card-rotulo");
+        ponto.getStyleClass().addAll("ponto", "ponto-desligado");
+        status.getStyleClass().addAll("card-status", "texto-desligado");
+        HBox estadoBox = new HBox(4, ponto, status);
+        estadoBox.setAlignment(Pos.CENTER_LEFT);
+        Region espaco = new Region();
+        HBox.setHgrow(espaco, Priority.ALWAYS);
         serie.setPromptText("0000");
         serie.setPrefColumnCount(4);
-        serie.setMaxWidth(64);
+        serie.setMaxWidth(58);
         serie.getStyleClass().add("card-serie");
         serie.setTextFormatter(new TextFormatter<String>(m -> NumeroSerie.parcialValido(m.getControlNewText()) ? m : null));
         serie.setText(serieInicial == null ? "" : serieInicial);
@@ -79,54 +83,47 @@ final class CardValvula extends VBox {
             aoMudarSerie.accept(n);
         });
         marcarSerieIncompleta();
-        Region espaco = new Region();
-        HBox.setHgrow(espaco, Priority.ALWAYS);
-        HBox topo = new HBox(6, titulo, espaco, ns, serie);
+        titulo.setMinWidth(Region.USE_PREF_SIZE);
+        HBox topo = new HBox(10, titulo, espaco, estadoBox);
         topo.setAlignment(Pos.CENTER_LEFT);
+        HBox campoSerie = new HBox(serie);
 
-        estado.getStyleClass().add("card-estado");
-        estado.setWrapText(true);
-        estado.setPrefWidth(176);
-        estado.setMinHeight(Region.USE_PREF_SIZE);
-        rodape.getStyleClass().add("card-rodape");
-        idade.getStyleClass().add("card-idade");
+        modo.getStyleClass().addAll("chip", "chip-nenhum");
+        erros.getStyleClass().add("card-erro-texto");
+        erros.setWrapText(true);
+        erros.setMaxWidth(140);
+        erros.setMinHeight(Region.USE_PREF_SIZE);
 
         GridPane grade = new GridPane();
-        grade.setHgap(12);
-        grade.setVgap(2);
+        grade.setHgap(10);
+        grade.setVgap(4);
         grade.addRow(0, rotulo("Setpoint"), setpoint);
-        grade.addRow(1, rotulo("Posição"), posicao);
+        grade.addRow(1, rotulo("Posição atual"), posicao);
         grade.addRow(2, rotulo("Temperatura"), temperatura);
-        novoSetpoint.setPromptText("SP");
-        novoSetpoint.setPrefColumnCount(3);
-        novoSetpoint.setMaxWidth(52);
-        novoSetpoint.getStyleClass().add("card-serie");
-        novoSetpoint.setTextFormatter(new TextFormatter<String>(m -> m.getControlNewText().matches("\\d{0,3}") ? m : null));
-        enviar.getStyleClass().add("botao-enviar");
-        Runnable acao = () -> {
-            if (envio != null && !enviar.isDisabled()) {
-                envio.enviar(this, novoSetpoint.getText());
-            }
-        };
-        enviar.setOnAction(e -> acao.run());
-        novoSetpoint.setOnAction(e -> acao.run());
-        Label rotuloSp = rotulo("Novo SP");
-        enviar.setMinWidth(Region.USE_PREF_SIZE);
-        rotuloSp.setMinWidth(Region.USE_PREF_SIZE);
-        HBox linhaComando = new HBox(6, rotuloSp, novoSetpoint, enviar);
-        linhaComando.setAlignment(Pos.CENTER_LEFT);
+        grade.addRow(3, rotulo("Modo"), modo);
+        grade.addRow(4, rotulo("Erros"), erros);
+        grade.addRow(5, rotulo("Nº de série"), campoSerie);
+        javafx.scene.layout.ColumnConstraints c0 = new javafx.scene.layout.ColumnConstraints(96);
+        grade.getColumnConstraints().add(c0);
+
+        idade.getStyleClass().add("card-idade");
+        rodape.getStyleClass().add("card-rodape");
+        Region espacoRodape = new Region();
+        HBox.setHgrow(espacoRodape, Priority.ALWAYS);
+        HBox linhaRodape = new HBox(6, idade, espacoRodape, rodape);
+        linhaRodape.setAlignment(Pos.CENTER_LEFT);
+
         comando.getStyleClass().add("card-comando");
         comando.setWrapText(true);
-        comando.setPrefWidth(176);
+        comando.setMaxWidth(234);
         comando.setMinHeight(Region.USE_PREF_SIZE);
         comando.setManaged(false);
         comando.setVisible(false);
-        definirComandoHabilitado(false);
-        if (envio == null) {
-            linhaComando.setManaged(false);
-            linhaComando.setVisible(false);
+
+        getChildren().addAll(topo, grade, linhaRodape, comando);
+        if (aoSelecionar != null) {
+            setOnMouseClicked(e -> aoSelecionar.accept(this));
         }
-        getChildren().addAll(topo, grade, estado, idade, rodape, linhaComando, comando);
     }
 
     /** Trava o nº de série durante o ciclo: ele já está no relatório. */
@@ -138,10 +135,11 @@ final class CardValvula extends VBox {
         serie.setText(valor == null ? "" : valor);
     }
 
-    /** O envio de setpoint só fica liberado com o mestre conectado. */
-    void definirComandoHabilitado(boolean habilitado) {
-        novoSetpoint.setDisable(!habilitado);
-        enviar.setDisable(!habilitado);
+    void marcarSelecionado(boolean selecionado) {
+        getStyleClass().remove("card-selecionado");
+        if (selecionado) {
+            getStyleClass().add("card-selecionado");
+        }
     }
 
     /** Mostra no card o resultado do último setpoint enviado. */
@@ -151,7 +149,6 @@ final class CardValvula extends VBox {
         if (sucesso) {
             comando.setText("Setpoint " + ComandoSetpoint.descrever(valor) + " enviado às " + hora);
             comando.getStyleClass().add("comando-ok");
-            novoSetpoint.clear();
         } else {
             comando.setText("Falha ao enviar " + ComandoSetpoint.descrever(valor) + " às " + hora + ": " + detalhe);
             comando.getStyleClass().add("comando-falha");
@@ -168,29 +165,31 @@ final class CardValvula extends VBox {
         comando.setVisible(true);
     }
 
+    /** Volta o card ao estado inicial (ao desconectar do mestre). O nº de série fica. */
+    void limpar() {
+        setpoint.setText("--");
+        posicao.setText("--");
+        temperatura.setText("--");
+        definirModo("--", "chip-nenhum");
+        erros.setText("Aguardando leitura");
+        definirStatus("Aguardando", "desligado");
+        rodape.setText("");
+        idade.setText("");
+        idadeDado = new IdadeDado();
+        ultimaCategoria = null;
+        ultimaLeitura = null;
+        comando.setText("");
+        comando.setManaged(false);
+        comando.setVisible(false);
+        marcar("card-aguardando");
+    }
+
     /** Destaca as válvulas que estão no ciclo em andamento. */
     void marcarNoCiclo(boolean noCiclo) {
         getStyleClass().remove("card-no-ciclo");
         if (noCiclo) {
             getStyleClass().add("card-no-ciclo");
         }
-    }
-
-    /** Volta o card ao estado inicial (ao desconectar do mestre). O nº de série fica. */
-    void limpar() {
-        setpoint.setText("--");
-        posicao.setText("--");
-        temperatura.setText("--");
-        estado.setText("Aguardando leitura");
-        rodape.setText("");
-        idade.setText("");
-        idadeDado = new IdadeDado();
-        ultimaCategoria = null;
-        comando.setText("");
-        comando.setManaged(false);
-        comando.setVisible(false);
-        definirComandoHabilitado(false);
-        marcar("card-aguardando");
     }
 
     int no() {
@@ -202,27 +201,58 @@ final class CardValvula extends VBox {
         return ultimaCategoria;
     }
 
+    Optional<LeituraValvula> ultimaLeitura() {
+        return Optional.ofNullable(ultimaLeitura);
+    }
+
+    /** "Online", "Offline" etc., para o painel de controle. */
+    String textoStatus() {
+        return status.getText();
+    }
+
     void atualizar(Varredura v) {
         rodape.setText(HORA.format(v.horario()) + " · " + (v.sucesso() ? v.tempoRespostaMs() + " ms" : v.resultado().rotulo()));
         if (!v.sucesso()) {
             idade.setText(idadeDado.texto(v.horario()));
             ultimaCategoria = null;
             marcar("card-semresposta");
-            estado.setText(textoFalha(v.resultado()));
+            definirStatus("Sem resposta", "alerta");
+            erros.setText(textoFalha(v.resultado()));
             return;
         }
         LeituraValvula l = v.valvula(no).orElse(null);
         if (l == null) {
             return;
         }
+        ultimaLeitura = l;
         idadeDado.registrar(l, v.horario());
         idade.setText(idadeDado.texto(v.horario()));
         setpoint.setText(l.emStandby() ? "standby" : l.setpoint() + " %");
         posicao.setText(l.posicao() + " %");
         temperatura.setText(l.temperatura() + " °C");
-        estado.setText(l.erro() + " · " + CodigosErro.descrever(l.erro()));
         ultimaCategoria = l.categoriaErro();
+        erros.setText(l.erro() == 0 ? "Nenhum" : CodigosErro.descrever(l.erro()) + " (" + l.erro() + ")");
+        int base = erroBase(l.erro());
+        if (base == 7) {
+            definirStatus("Offline", "erro");
+        } else {
+            definirStatus("Online", "ok");
+        }
+        switch (ultimaCategoria) {
+            case MANUAL_LOCAL -> definirModo(l.erro() == 39 ? "Manual" : "Manual local", "chip-manual");
+            case SIMULACAO -> definirModo("Simulação", "chip-sim");
+            default -> definirModo("Automático", "chip-auto");
+        }
         marcar(classe(l.erro()));
+    }
+
+    /** Erro da válvula sem o acréscimo de simulação (20) ou manual local (30). */
+    static int erroBase(int erro) {
+        return switch (CodigosErro.classificar(erro)) {
+            case SIMULACAO -> erro - 20;
+            case MANUAL_LOCAL -> erro == 39 ? 0 : erro - 30;
+            default -> erro;
+        };
     }
 
     static String textoFalha(ResultadoLeitura r) {
@@ -236,14 +266,6 @@ final class CardValvula extends VBox {
         };
     }
 
-    private void marcarSerieIncompleta() {
-        boolean incompleta = !serie.getText().isEmpty() && NumeroSerie.ler(serie.getText()).isEmpty();
-        serie.getStyleClass().remove("serie-incompleta");
-        if (incompleta) {
-            serie.getStyleClass().add("serie-incompleta");
-        }
-    }
-
     /** Verde sem erro, vermelho com problema. Em simulação (20 a 27) a cor segue o erro de base, com borda azul. */
     static String classe(int erro) {
         return switch (CodigosErro.classificar(erro)) {
@@ -253,6 +275,28 @@ final class CardValvula extends VBox {
             case SIMULACAO -> erro == 20 ? "card-sim-ok" : "card-sim-erro";
             case MANUAL_LOCAL -> "card-manual";
         };
+    }
+
+    private void definirStatus(String texto, String tipo) {
+        status.setText(texto);
+        ponto.getStyleClass().removeAll("ponto-ok", "ponto-erro", "ponto-alerta", "ponto-desligado");
+        ponto.getStyleClass().add("ponto-" + tipo);
+        status.getStyleClass().removeAll("texto-ok", "texto-erro", "texto-alerta", "texto-desligado");
+        status.getStyleClass().add("texto-" + tipo);
+    }
+
+    private void definirModo(String texto, String classe) {
+        modo.setText(texto);
+        modo.getStyleClass().removeAll("chip-auto", "chip-manual", "chip-sim", "chip-nenhum");
+        modo.getStyleClass().add(classe);
+    }
+
+    private void marcarSerieIncompleta() {
+        boolean incompleta = !serie.getText().isEmpty() && NumeroSerie.ler(serie.getText()).isEmpty();
+        serie.getStyleClass().remove("serie-incompleta");
+        if (incompleta) {
+            serie.getStyleClass().add("serie-incompleta");
+        }
     }
 
     private void marcar(String classeEstado) {

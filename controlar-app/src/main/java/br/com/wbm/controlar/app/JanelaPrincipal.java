@@ -12,6 +12,8 @@ import br.com.wbm.controlar.core.RegistroCiclo;
 import br.com.wbm.controlar.core.RelatorioTxt;
 import br.com.wbm.controlar.core.EstadoConexao;
 import br.com.wbm.controlar.core.FonteDeDados;
+import br.com.wbm.controlar.core.CodigosErro;
+import br.com.wbm.controlar.core.LeituraValvula;
 import br.com.wbm.controlar.core.MapaRegistradores;
 import br.com.wbm.controlar.core.ServicoLeitura;
 import br.com.wbm.controlar.core.Varredura;
@@ -32,6 +34,10 @@ import javafx.scene.control.TabPane;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TextFormatter;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -49,7 +55,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Janela do ControlAR Monitor: barra de conexão, abas Home e Configuração avançada, barra de estado.
+ * Janela do ControlAR Monitor: menu lateral (Visão Geral, Configurações), conexão, cards, controle da
+ * válvula, log de eventos e barra de estado. Tema claro ou escuro ({@link Tema}).
  * Toda leitura roda no {@link ServicoLeitura}; aqui só se atualiza a tela (thread do JavaFX).
  */
 public final class JanelaPrincipal extends Application {
@@ -61,7 +68,22 @@ public final class JanelaPrincipal extends Application {
     final Spinner<Integer> quantidade = new Spinner<>(1, 20, 20);
     final Button conectar = new Button("Conectar");
     final Button ciclo = new Button("Iniciar ciclo");
-    final TabPane abas = new TabPane();
+    final TabPane abas = new TabPane(); // mantido para compatibilidade; a navegação agora é pelo menu lateral
+    final ToggleGroup menu = new ToggleGroup();
+    final StackPane paginas = new StackPane();
+    private final Label estadoGrande = new Label("Desconectado");
+    private final Label pontoConexao = new Label("●");
+    private final Label infoId = new Label("-");
+    private final Label infoFuncao = new Label("-");
+    private final Label infoValvulas = new Label("-");
+    private final Label infoResumo = new Label("-");
+    private final Label infoUltima = new Label("-");
+    private final Button botaoTema = new Button();
+    PainelControle controle;
+    final LogEventos log = new LogEventos();
+    private final Map<Integer, LeituraValvula> anteriores = new HashMap<>();
+    private boolean mestreRespondendo = true;
+    private int selecionada = 1;
     private final Button atualizarPortas = new Button("↻");
     private final Label estado = new Label(EstadoConexao.DESCONECTADO.rotulo());
     private final Label resumo = new Label("");
@@ -107,7 +129,6 @@ public final class JanelaPrincipal extends Application {
             porta.setValue(SIMULADOR);
         }
         atualizarPortas.setOnAction(e -> listarPortas());
-        conectar.setDefaultButton(true);
         conectar.setOnAction(e -> alternarConexao());
         ciclo.setDisable(true);
         ciclo.getStyleClass().add("botao-ciclo");
@@ -119,56 +140,224 @@ public final class JanelaPrincipal extends Application {
             }
         });
 
-        HBox barra = new HBox(8,
-                new Label("Porta"), porta, atualizarPortas,
-                new Label("BaudRate"), baud,
-                new Label("Device ID"), deviceId,
-                new Label("Válvulas"), quantidade,
-                conectar, ciclo);
-        barra.setAlignment(Pos.CENTER_LEFT);
-        barra.setPadding(new Insets(10));
-        barra.getStyleClass().add("barra-conexao");
+        conectar.getStyleClass().add("botao-ok");
+        conectar.setMinWidth(150);
+        controle = new PainelControle(this::enviarSetpoint, this::selecionar);
+        controle.definirQuantidade(quantidade.getValue());
 
-        grade.setPadding(new Insets(12));
+        // --- Conexão com o mestre ---
+        Label tituloConexao = titulo("Conexão com o Mestre");
+        pontoConexao.getStyleClass().addAll("ponto", "ponto-desligado");
+        pontoConexao.setStyle("-fx-font-size: 18px;");
+        estadoGrande.getStyleClass().addAll("estado-conexao", "texto-desligado");
+        HBox linhaEstado = new HBox(8, pontoConexao, estadoGrande);
+        linhaEstado.setAlignment(Pos.CENTER_LEFT);
+        VBox blocoEstado = new VBox(6, tituloConexao, linhaEstado);
+        porta.setPrefWidth(200);
+        baud.setPrefWidth(110);
+        deviceId.setPrefWidth(70);
+        HBox campoPorta = new HBox(4, porta, atualizarPortas);
+        HBox campos = new HBox(14,
+                campo("Porta COM", campoPorta), campo("Baud Rate", baud),
+                campo("Device ID", deviceId), campo("Válvulas", quantidade));
+        campos.setAlignment(Pos.BOTTOM_LEFT);
+        ciclo.setMinWidth(Region.USE_PREF_SIZE);
+        conectar.setMinWidth(150);
+        HBox botoes = new HBox(8, conectar, ciclo);
+        botoes.setAlignment(Pos.CENTER_RIGHT);
+        for (javafx.scene.Node n : campos.getChildren()) {
+            ((Region) n).setMinWidth(Region.USE_PREF_SIZE);
+        }
+        quantidade.setMinWidth(80);
+        deviceId.setMinWidth(70);
+        Region espacoConexao = new Region();
+        HBox.setHgrow(espacoConexao, Priority.ALWAYS);
+        HBox linhaCima = new HBox(16, blocoEstado, espacoConexao, botoes);
+        linhaCima.setAlignment(Pos.CENTER_LEFT);
+        VBox painelConexao = new VBox(12, linhaCima, campos);
+        painelConexao.getStyleClass().add("painel");
+        HBox.setHgrow(painelConexao, Priority.ALWAYS);
+
+        // --- Informações do mestre ---
+        javafx.scene.layout.GridPane info = new javafx.scene.layout.GridPane();
+        info.setHgap(12);
+        info.setVgap(3);
+        int li = 0;
+        for (Object[] par : new Object[][]{{"Mestre (ID)", infoId}, {"Função / mapa", infoFuncao},
+                {"Válvulas", infoValvulas}, {"Situação", infoResumo}, {"Última leitura", infoUltima}}) {
+            Label nome = new Label((String) par[0]);
+            nome.getStyleClass().add("info-nome");
+            ((Label) par[1]).getStyleClass().add("info-valor");
+            info.addRow(li++, nome, (Label) par[1]);
+        }
+        VBox painelMestre = new VBox(8, titulo("Informações do Mestre"), info);
+        painelMestre.getStyleClass().add("painel");
+        painelMestre.setMinWidth(290);
+        painelMestre.setPrefWidth(300);
+        HBox topo = new HBox(14, painelConexao, painelMestre);
+
+        // --- Válvulas ---
+        grade.setPadding(new Insets(2));
         grade.setRowValignment(javafx.geometry.VPos.TOP);
         ScrollPane rolagem = new ScrollPane(grade);
         rolagem.setFitToWidth(true);
+        rolagem.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         montarCards(quantidade.getValue());
         quantidade.valueProperty().addListener((o, a, n) -> {
             if (servico == null) {
                 montarCards(n);
+                controle.definirQuantidade(n);
             }
         });
+        Label legenda = new Label("Clique num card para escolher a válvula no controle");
+        legenda.getStyleClass().add("info-nome");
+        Region espacoV = new Region();
+        HBox.setHgrow(espacoV, Priority.ALWAYS);
+        HBox topoValvulas = new HBox(10, titulo("Válvulas"), espacoV, legenda);
+        topoValvulas.setAlignment(Pos.CENTER_LEFT);
+        VBox painelValvulas = new VBox(10, topoValvulas, rolagem);
+        painelValvulas.getStyleClass().add("painel");
+        VBox.setVgrow(rolagem, Priority.ALWAYS);
+        VBox.setVgrow(painelValvulas, Priority.ALWAYS);
+
+        // --- Controle e log ---
+        controle.setPrefWidth(340);
+        controle.setMinWidth(320);
+        HBox.setHgrow(log, Priority.ALWAYS);
+        HBox baixo = new HBox(14, controle, log);
+        baixo.setMinHeight(Region.USE_PREF_SIZE);
+        log.setPrefHeight(290);
 
         infoCiclo.setMaxWidth(Double.MAX_VALUE);
         infoCiclo.setVisible(false);
         infoCiclo.managedProperty().bind(infoCiclo.visibleProperty());
-        javafx.scene.layout.VBox.setVgrow(rolagem, Priority.ALWAYS);
-        Tab home = new Tab("Home", new javafx.scene.layout.VBox(infoCiclo, rolagem));
-        Tab avancada = new Tab("Configuração avançada", configuracao);
-        abas.getTabs().setAll(home, avancada);
-        abas.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
+        infoCiclo.getStyleClass().add("info-ciclo");
+        VBox visaoGeral = new VBox(14, topo, infoCiclo, painelValvulas, baixo);
+        visaoGeral.setPadding(new Insets(16));
 
+        VBox paginaConfig = new VBox(10, titulo("Configurações"), configuracao);
+        paginaConfig.getStyleClass().add("painel");
+        VBox.setVgrow(configuracao, Priority.ALWAYS);
+        StackPane envoltoConfig = new StackPane(paginaConfig);
+        envoltoConfig.setPadding(new Insets(16));
+        paginas.getChildren().setAll(visaoGeral, envoltoConfig);
+
+        // --- Menu lateral ---
+        Label icone = new Label("◎");
+        icone.getStyleClass().add("logo-icone");
+        Label nome = new Label("ControlAR");
+        nome.getStyleClass().add("logo-nome");
+        Label sub = new Label("MONITOR");
+        sub.getStyleClass().add("logo-sub");
+        HBox logo = new HBox(8, icone, new VBox(-2, nome, sub));
+        logo.setAlignment(Pos.CENTER_LEFT);
+        logo.setPadding(new Insets(4, 4, 18, 4));
+        ToggleButton itemGeral = itemMenu("⌂   Visão Geral", visaoGeral);
+        ToggleButton itemConfig = itemMenu("⚙   Configurações", envoltoConfig);
+        itemGeral.setSelected(true);
+        mostrarPagina(visaoGeral);
+        menu.selectedToggleProperty().addListener((o, a, n) -> {
+            if (n == null) {
+                a.setSelected(true); // sempre uma página escolhida
+            }
+        });
+        atualizarBotaoTema();
+        botaoTema.getStyleClass().add("botao-tema");
+        botaoTema.setMaxWidth(Double.MAX_VALUE);
+        botaoTema.setOnAction(e -> {
+            Tema.trocar(Tema.atual().outro());
+            atualizarBotaoTema();
+        });
+        Label versao = new Label("Versão " + Versao.atual() + "\nMapa " + mapa.versao());
+        versao.getStyleClass().add("versao");
+        Region espacoMenu = new Region();
+        VBox.setVgrow(espacoMenu, Priority.ALWAYS);
+        VBox lateral = new VBox(6, logo, itemGeral, itemConfig, espacoMenu, botaoTema, versao);
+        lateral.getStyleClass().add("lateral");
+        lateral.setPadding(new Insets(18, 12, 14, 12));
+        lateral.setPrefWidth(220);
+        lateral.setMinWidth(220);
+
+        // --- Barra de estado ---
         Region espaco = new Region();
         HBox.setHgrow(espaco, Priority.ALWAYS);
         Label infoMapa = new Label("Mapa " + mapa.versao() + " · v" + Versao.atual());
         infoMapa.getStyleClass().add("barra-estado-info");
         estado.getStyleClass().add("estado-desligado");
-        infoCiclo.getStyleClass().add("info-ciclo");
         HBox rodape = new HBox(16, estado, resumo, ultima, espaco, infoMapa);
         rodape.setAlignment(Pos.CENTER_LEFT);
-        rodape.setPadding(new Insets(6, 10, 6, 10));
+        rodape.setPadding(new Insets(6, 12, 6, 12));
         rodape.getStyleClass().add("barra-estado");
 
-        BorderPane raiz = new BorderPane(abas, barra, null, rodape, null);
-        cena = new Scene(raiz, 1100, 720);
-        cena.getStylesheets().add(getClass().getResource("estilo.css").toExternalForm());
+        BorderPane raiz = new BorderPane(paginas, null, null, rodape, lateral);
+        cena = new Scene(raiz, 1480, 940);
+        Tema.aplicar(cena);
         palco.setTitle("ControlAR Monitor " + Versao.atual());
         palco.setScene(cena);
+        palco.setMinWidth(1100);
+        palco.setMinHeight(700);
         palco.show();
+        selecionar(1);
         if (Boolean.getBoolean("controlar.autoconectar")) {
             Platform.runLater(this::alternarConexao); // demonstração: conecta ao abrir
         }
+    }
+
+    private ToggleButton itemMenu(String texto, javafx.scene.Node pagina) {
+        ToggleButton b = new ToggleButton(texto);
+        b.getStyleClass().add("menu-item");
+        b.setMaxWidth(Double.MAX_VALUE);
+        b.setToggleGroup(menu);
+        b.setOnAction(e -> mostrarPagina(pagina));
+        return b;
+    }
+
+    private void mostrarPagina(javafx.scene.Node pagina) {
+        paginas.getChildren().forEach(n -> n.setVisible(n == pagina));
+    }
+
+    private void atualizarBotaoTema() {
+        Tema outro = Tema.atual().outro();
+        botaoTema.setText((outro == Tema.CLARO ? "☀  " : "☾  ") + "Usar " + outro.nome().toLowerCase());
+    }
+
+    private static Label titulo(String texto) {
+        Label l = new Label(texto);
+        l.getStyleClass().add("painel-titulo");
+        return l;
+    }
+
+    private static VBox campo(String rotulo, javafx.scene.Node controle) {
+        Label l = new Label(rotulo);
+        l.getStyleClass().add("rotulo-campo");
+        return new VBox(4, l, controle);
+    }
+
+    /** Escolhe a válvula do painel de controle e destaca o card dela. */
+    private void selecionar(int no) {
+        selecionada = no;
+        for (CardValvula c : cards) {
+            c.marcarSelecionado(c.no() == no);
+        }
+        if (controle.valvula.getValue() == null || controle.valvula.getValue() != no) {
+            controle.selecionar(no);
+        }
+        atualizarStatusControle();
+    }
+
+    private void atualizarStatusControle() {
+        CardValvula c = cards.stream().filter(x -> x.no() == selecionada).findFirst().orElse(null);
+        if (c == null || servico == null) {
+            controle.mostrarStatus(servico == null ? "Desconectado" : "", "desligado");
+            return;
+        }
+        String t = c.textoStatus();
+        controle.mostrarStatus(t, switch (t) {
+            case "Online" -> "ok";
+            case "Offline" -> "erro";
+            case "Sem resposta" -> "alerta";
+            default -> "desligado";
+        });
     }
 
     private void listarPortas() {
@@ -184,10 +373,14 @@ public final class JanelaPrincipal extends Application {
         cards.clear();
         for (int no = 1; no <= n; no++) {
             int este = no;
-            cards.add(new CardValvula(no, series.get(no), s -> series.put(este, s), this::enviarSetpoint));
+            cards.add(new CardValvula(no, series.get(no), s -> series.put(este, s), c -> selecionar(c.no())));
         }
         grade.getChildren().setAll(cards);
         resumo.setText("");
+        anteriores.clear();
+        if (controle != null) {
+            cards.forEach(c -> c.marcarSelecionado(c.no() == selecionada));
+        }
     }
 
     void alternarConexao() {
@@ -200,8 +393,13 @@ public final class JanelaPrincipal extends Application {
             servico = null;
             simulador = null;
             cards.forEach(CardValvula::limpar);
+            anteriores.clear();
             habilitarCampos(true);
             conectar.setText("Conectar");
+            conectar.getStyleClass().setAll("button", "botao-ok");
+            controle.definirHabilitado(false);
+            atualizarStatusControle();
+            log.registrar(null, "Desconectado do mestre", null, LogEventos.Tipo.INFO);
             return;
         }
         ConfiguracaoSerial cfg;
@@ -243,16 +441,24 @@ public final class JanelaPrincipal extends Application {
                     }
                 });
         habilitarCampos(false);
-        cards.forEach(c -> c.definirComandoHabilitado(true));
+        controle.definirQuantidade(quantidade.getValue());
+        controle.definirHabilitado(true);
+        mestreRespondendo = true;
+        infoId.setText(String.valueOf(cfg.deviceId()));
+        infoFuncao.setText("FC" + cfg.funcao().rotulo() + " · " + mapa.versao());
+        infoValvulas.setText(String.valueOf(quantidade.getValue()));
+        log.registrar(null, "Conectando em " + cfg.porta(), "ID " + cfg.deviceId(), LogEventos.Tipo.INFO);
         conectar.setText("Desconectar");
+        conectar.getStyleClass().setAll("button", "botao-perigo");
         ciclo.setDisable(false);
         servico.iniciar();
     }
 
     /** Confirma com o operador e manda o setpoint pela thread de leitura. */
-    private void enviarSetpoint(CardValvula card, String digitado) {
+    private void enviarSetpoint(int no, String digitado) {
         ServicoLeitura s = servico;
-        if (s == null) {
+        CardValvula card = cards.stream().filter(c -> c.no() == no).findFirst().orElse(null);
+        if (s == null || card == null) {
             return;
         }
         int valor;
@@ -276,6 +482,7 @@ public final class JanelaPrincipal extends Application {
         Alert confirma = new Alert(Alert.AlertType.CONFIRMATION, texto, enviarBt, cancelarBt);
         confirma.setHeaderText("Confirmar envio de setpoint");
         confirma.initOwner(cena.getWindow());
+        Tema.aplicar(confirma);
         if (confirma.showAndWait().orElse(cancelarBt) != enviarBt || servico != s) {
             return;
         }
@@ -286,6 +493,11 @@ public final class JanelaPrincipal extends Application {
             Throwable causa = erro instanceof java.util.concurrent.CompletionException ? erro.getCause() : erro;
             String detalhe = causa == null ? "" : causa.getMessage();
             card.mostrarComando(valor, agora, causa == null, detalhe);
+            if (causa == null) {
+                log.registrar(card.no(), "Setpoint enviado", ComandoSetpoint.descrever(valor), LogEventos.Tipo.OK);
+            } else {
+                log.registrar(card.no(), "Falha ao enviar setpoint: " + detalhe, ComandoSetpoint.descrever(valor), LogEventos.Tipo.ERRO);
+            }
             if (cicloNoEnvio != null) {
                 cicloNoEnvio.registrarComando(new RegistroCiclo.Comando(agora, card.no(), valor, causa == null, detalhe));
             }
@@ -297,6 +509,10 @@ public final class JanelaPrincipal extends Application {
             return; // leitura que chegou depois de desconectar
         }
         cards.forEach(c -> c.atualizar(v));
+        registrarMudancas(v);
+        atualizarStatusControle();
+        infoUltima.setText(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.systemDefault())
+                .format(v.horario()) + (v.sucesso() ? " · " + v.tempoRespostaMs() + " ms" : " · sem resposta"));
         if (cicloAtual != null) {
             cicloAtual.registrar(v);
             mostrarCiclo(v.horario());
@@ -308,6 +524,7 @@ public final class JanelaPrincipal extends Application {
             // Porta aberta não basta: o estado mostra também se o mestre está respondendo.
             estado.setText(v.sucesso() ? "Conectado · " + detalheConexao : "Conectado · mestre não responde");
             marcarEstado(v.sucesso() ? "estado-ok" : "estado-alerta");
+            mostrarEstadoGrande(v.sucesso() ? "Conectado" : "Mestre não responde", v.sucesso() ? "ok" : "alerta");
         }
         if (!v.sucesso()) {
             resumo.setText("");
@@ -319,12 +536,49 @@ public final class JanelaPrincipal extends Application {
         long semCom = cards.stream().filter(c -> c.categoriaAtual() == CategoriaErro.SEM_COMUNICACAO).count();
         long comErro = cards.size() - ok - semCom;
         resumo.setText(ok + " ok · " + comErro + " erro/aviso · " + semCom + " sem comunicação");
+        infoResumo.setText(ok + " ok · " + comErro + " erro · " + semCom + " offline");
         ultima.setText("Última leitura " + v.tempoRespostaMs() + " ms");
         ultima.getStyleClass().setAll("label");
     }
 
+    /** Põe no log o que mudou desde a varredura anterior: resposta do mestre, erro, setpoint e posição. */
+    private void registrarMudancas(Varredura v) {
+        if (!v.sucesso()) {
+            if (mestreRespondendo) {
+                log.registrar(null, "Falha de comunicação: " + CardValvula.textoFalha(v.resultado()), "-", LogEventos.Tipo.ERRO);
+            }
+            mestreRespondendo = false;
+            return;
+        }
+        if (!mestreRespondendo) {
+            log.registrar(null, "Mestre voltou a responder", v.tempoRespostaMs() + " ms", LogEventos.Tipo.OK);
+        }
+        mestreRespondendo = true;
+        for (LeituraValvula l : v.leituras()) {
+            LeituraValvula a = anteriores.put(l.no(), l);
+            if (a == null) {
+                continue; // primeira leitura: não é mudança
+            }
+            if (a.erro() != l.erro()) {
+                LogEventos.Tipo tipo = switch (CardValvula.classe(l.erro())) {
+                    case "card-ok", "card-sim-ok" -> LogEventos.Tipo.OK;
+                    case "card-manual" -> LogEventos.Tipo.ALERTA;
+                    default -> LogEventos.Tipo.ERRO;
+                };
+                log.registrar(l.no(), l.erro() == 0 ? "Sem erro" : CodigosErro.descrever(l.erro()), "código " + l.erro(), tipo);
+            }
+            if (a.setpoint() != l.setpoint()) {
+                log.registrar(l.no(), "Setpoint (retorno)", l.emStandby() ? "standby" : l.setpoint() + " %", LogEventos.Tipo.INFO);
+            }
+            if (a.posicao() != l.posicao()) {
+                log.registrar(l.no(), "Posição atual", l.posicao() + " %", LogEventos.Tipo.OK);
+            }
+        }
+    }
+
     private void abrirDialogoCiclo() {
         DialogoCiclo d = new DialogoCiclo(cena.getWindow(), cards.size(), series, ultimoOperador, ultimaPasta);
+        Tema.aplicar(d);
         d.showAndWait().ifPresent(this::iniciarCiclo);
     }
 
@@ -345,6 +599,7 @@ public final class JanelaPrincipal extends Application {
         }
         ciclo.setText("Encerrar ciclo");
         infoCiclo.setVisible(true);
+        log.registrar(null, "Ciclo iniciado por " + c.operador(), c.series().size() + " válvula(s)", LogEventos.Tipo.INFO);
         mostrarCiclo(cicloAtual.inicio());
     }
 
@@ -374,6 +629,7 @@ public final class JanelaPrincipal extends Application {
             card.marcarNoCiclo(false);
         }
         ciclo.setText("Iniciar ciclo");
+        log.registrar(null, "Ciclo encerrado: " + motivo.texto(), null, LogEventos.Tipo.INFO);
         infoCiclo.setText("");
         infoCiclo.setVisible(false);
         try {
@@ -398,6 +654,7 @@ public final class JanelaPrincipal extends Application {
         Alert a = new Alert(tipo, texto);
         a.setHeaderText(titulo);
         a.initOwner(cena.getWindow());
+        Tema.aplicar(a);
         ultimoAviso = a;
         a.show();
     }
@@ -410,6 +667,16 @@ public final class JanelaPrincipal extends Application {
             detalheConexao = detalhe == null ? "" : detalhe;
         }
         estado.setText(e.rotulo() + (detalhe == null || detalhe.isBlank() ? "" : " · " + detalhe));
+        mostrarEstadoGrande(e.rotulo(), switch (e) {
+            case CONECTADO -> "ok";
+            case DESCONECTADO -> "desligado";
+            default -> "alerta";
+        });
+        if (e == EstadoConexao.RECONECTANDO) {
+            log.registrar(null, "Reconectando: " + (detalhe == null ? "" : detalhe), null, LogEventos.Tipo.ALERTA);
+        } else if (e == EstadoConexao.CONECTADO) {
+            log.registrar(null, "Conectado ao mestre", null, LogEventos.Tipo.OK);
+        }
         marcarEstado(switch (e) {
             case CONECTADO -> "estado-ok";
             case DESCONECTADO -> "estado-desligado";
@@ -418,7 +685,18 @@ public final class JanelaPrincipal extends Application {
         if (e == EstadoConexao.DESCONECTADO) {
             resumo.setText("");
             ultima.setText("");
+            for (Label l : List.of(infoId, infoFuncao, infoValvulas, infoResumo, infoUltima)) {
+                l.setText("-");
+            }
         }
+    }
+
+    private void mostrarEstadoGrande(String texto, String tipo) {
+        estadoGrande.setText(texto);
+        estadoGrande.getStyleClass().removeAll("texto-ok", "texto-erro", "texto-alerta", "texto-desligado");
+        estadoGrande.getStyleClass().add("texto-" + tipo);
+        pontoConexao.getStyleClass().removeAll("ponto-ok", "ponto-erro", "ponto-alerta", "ponto-desligado");
+        pontoConexao.getStyleClass().add("ponto-" + tipo);
     }
 
     private void marcarEstado(String classe) {
@@ -438,6 +716,7 @@ public final class JanelaPrincipal extends Application {
     private static void erro(String titulo, String mensagem) {
         Alert a = new Alert(Alert.AlertType.ERROR, mensagem);
         a.setHeaderText(titulo);
+        Tema.aplicar(a);
         a.showAndWait();
     }
 
