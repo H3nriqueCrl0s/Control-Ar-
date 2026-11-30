@@ -29,7 +29,7 @@ import java.util.function.Consumer;
 final class CardValvula extends VBox {
     private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.systemDefault());
     private static final String[] ESTADOS = {"card-ok", "card-erro", "card-semcom", "card-simulacao",
-            "card-manual", "card-semresposta", "card-aguardando"};
+            "card-manual", "card-semresposta", "card-aguardando", "card-sim-ok", "card-sim-erro"};
 
     private final int no;
     private final TextField serie = new TextField();
@@ -144,7 +144,7 @@ final class CardValvula extends VBox {
         temperatura.setText(l.temperatura() + " °C");
         estado.setText(l.erro() + " · " + CodigosErro.descrever(l.erro()));
         ultimaCategoria = l.categoriaErro();
-        marcar(classe(ultimaCategoria));
+        marcar(classe(l.erro()));
     }
 
     static String textoFalha(ResultadoLeitura r) {
@@ -166,12 +166,13 @@ final class CardValvula extends VBox {
         }
     }
 
-    private static String classe(CategoriaErro c) {
-        return switch (c) {
+    /** Verde sem erro, vermelho com problema. Em simulação (20 a 27) a cor segue o erro de base, com borda azul. */
+    static String classe(int erro) {
+        return switch (CodigosErro.classificar(erro)) {
             case OK -> "card-ok";
             // Pedido do operador: vermelho para qualquer problema da válvula, inclusive sem comunicação (7).
             case ERRO_VALVULA, DESCONHECIDO, SEM_COMUNICACAO -> "card-erro";
-            case SIMULACAO -> "card-simulacao";
+            case SIMULACAO -> erro == 20 ? "card-sim-ok" : "card-sim-erro";
             case MANUAL_LOCAL -> "card-manual";
         };
     }
