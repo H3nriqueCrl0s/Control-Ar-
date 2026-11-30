@@ -39,7 +39,7 @@ final class CardValvula extends VBox {
     private final Label estado = new Label("Aguardando leitura");
     private final Label rodape = new Label("");
     private final Label idade = new Label("");
-    private final IdadeDado idadeDado = new IdadeDado();
+    private IdadeDado idadeDado = new IdadeDado();
     private CategoriaErro ultimaCategoria;
 
     CardValvula(int no, String serieInicial, Consumer<String> aoMudarSerie) {
@@ -100,6 +100,19 @@ final class CardValvula extends VBox {
         if (noCiclo) {
             getStyleClass().add("card-no-ciclo");
         }
+    }
+
+    /** Volta o card ao estado inicial (ao desconectar do mestre). O nº de série fica. */
+    void limpar() {
+        setpoint.setText("--");
+        posicao.setText("--");
+        temperatura.setText("--");
+        estado.setText("Aguardando leitura");
+        rodape.setText("");
+        idade.setText("");
+        idadeDado = new IdadeDado();
+        ultimaCategoria = null;
+        marcar("card-aguardando");
     }
 
     int no() {

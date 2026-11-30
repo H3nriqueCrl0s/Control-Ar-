@@ -196,6 +196,7 @@ public final class JanelaPrincipal extends Application {
             servico.parar();
             servico = null;
             simulador = null;
+            cards.forEach(CardValvula::limpar);
             habilitarCampos(true);
             conectar.setText("Conectar");
             return;
