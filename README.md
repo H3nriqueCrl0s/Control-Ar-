@@ -72,6 +72,30 @@ Em **Configuração avançada > Simulador**, com o app conectado:
 | ![Home](docs/previa_simulador.png) | ![Sem resposta](docs/previa_sem_resposta.png) | ![Configuração](docs/previa_configuracao.png) |
 
 
+## Instalador Windows
+
+O operador não precisa instalar Java: o instalador traz o runtime junto.
+
+### Baixar pronto (GitHub)
+
+Todo push na `main`, toda tag `v*` e todo PR rodam o workflow **Build e instalador** (aba *Actions* do repositório). No fim da execução, em *Artifacts*, baixe **ControlAR-Monitor-Windows**. Ele tem:
+
+- `ControlAR Monitor-<versão>.msi`: instalador. Instala só para o usuário atual (não pede senha de administrador), cria atalho no menu Iniciar (pasta WBM) e na área de trabalho. Uma versão nova substitui a antiga.
+- `ControlAR-Monitor-<versão>-portatil.zip`: versão que roda sem instalar. Descompacte e abra `ControlAR Monitor.exe`.
+
+O Windows pode mostrar o aviso do SmartScreen porque o instalador não é assinado. Clique em *Mais informações* e *Executar assim mesmo*.
+
+### Gerar no próprio PC
+
+Precisa de JDK 25, Maven e, para o `.msi`, do WiX Toolset (3.14, ou 5 instalado com `dotnet tool install --global wix --version 5.0.2` mais as extensões `WixToolset.Util.wixext/5.0.2` e `WixToolset.UI.wixext/5.0.2`). No PowerShell, na pasta do projeto:
+
+```
+powershell -ExecutionPolicy Bypass -File instalador\gerar-instalador.ps1
+powershell -ExecutionPolicy Bypass -File instalador\gerar-instalador.ps1 -Tipo app-image -PularBuild
+```
+
+O resultado fica em `instalador\build\saida`. A versão do instalador vem do `pom.xml` raiz, sem o `-SNAPSHOT`.
+
 ## Como o projeto está organizado
 
 | Módulo | O que tem | Depende de |
