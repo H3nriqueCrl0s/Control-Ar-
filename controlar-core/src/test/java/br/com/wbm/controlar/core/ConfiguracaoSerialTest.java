@@ -10,7 +10,7 @@ class ConfiguracaoSerialTest {
     void padraoDoMestre() {
         ConfiguracaoSerial c = ConfiguracaoSerial.padrao("COM4").comDeviceId(101);
         assertEquals("8N1", c.formato());
-        assertEquals("COM4 19200 8N1, ID 101, funcao 03, timeout 1000 ms, 3 tentativas", c.descricao());
+        assertEquals("COM4 19200 8N1, ID 101, funcao 04, timeout 1000 ms, 3 tentativas", c.descricao());
     }
 
     @Test

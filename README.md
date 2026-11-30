@@ -121,7 +121,7 @@ Cada varredura faz 4 requisições, uma por bloco (erro, posição, temperatura,
 
 ## O que validar na Etapa 2
 
-- Função de leitura: o padrão é **03** (a que a documentação do mestre cita). Se o mestre recusar, escolher 04 em **Configuração avançada**.
+- Função de leitura: o padrão é **04** (Read Input Registers). Confirmado no mestre real em 30/11/2026: a biblioteca Modbus do mestre entrega os registradores 3xxxx só pela função 04. Com a 03 ela devolve a área 4xxxx (setpoints) e os status das válvulas não aparecem.
 - `endereco.referencia=30001`: o registrador 30001 é enviado como endereço 0, igual ao ModScan. Confirmar comparando com o ModScan.
 - Escala e sinal da temperatura, e a lista de códigos de erro 1 a 6.
 

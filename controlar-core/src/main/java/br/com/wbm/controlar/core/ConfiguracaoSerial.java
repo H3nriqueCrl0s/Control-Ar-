@@ -61,9 +61,9 @@ public record ConfiguracaoSerial(
         }
     }
 
-    /** Valores padrão do mestre ControlAR: 19200 8N1, ID 201, função 03. */
+    /** Valores padrão do mestre ControlAR: 19200 8N1, ID 201, função 04 (confirmada na bancada em 30/11/2026). */
     public static ConfiguracaoSerial padrao(String porta) {
-        return new ConfiguracaoSerial(porta, 19200, 8, Paridade.NENHUMA, 1, 201, 1000, 3, 1000, FuncaoLeitura.FC03);
+        return new ConfiguracaoSerial(porta, 19200, 8, Paridade.NENHUMA, 1, 201, 1000, 3, 1000, FuncaoLeitura.FC04);
     }
 
     public ConfiguracaoSerial comPorta(String novaPorta) {
