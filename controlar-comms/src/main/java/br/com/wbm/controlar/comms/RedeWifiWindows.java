@@ -19,6 +19,7 @@ import java.util.regex.Pattern;
 
 /** Wi-Fi do Windows pelo {@code netsh wlan}. Funciona com o Windows em português ou inglês. */
 public final class RedeWifiWindows implements RedeWifi {
+    private final java.util.Set<String> criados = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static final Pattern SSID_INTERFACE = Pattern.compile("(?m)^[ \\t]*SSID[ \\t]*:[ \\t]*(.*?)[ \\t\\r]*$");
     private static final Pattern SSID_REDE = Pattern.compile("(?m)^[ \\t]*SSID[ \\t]+\\d+[ \\t]*:[ \\t]*(.*?)[ \\t\\r]*$");
 
@@ -38,6 +39,10 @@ public final class RedeWifiWindows implements RedeWifi {
         try {
             Files.writeString(perfil, perfilXml(ssid, senha), StandardCharsets.UTF_8);
             netsh("wlan", "add", "profile", "filename=" + perfil, "user=current");
+            criados.add(ssid);
+        } catch (IOException e) {
+            // Já existe um perfil com esse nome (criado pelo Windows quando alguém entrou na rede
+            // pela barra de tarefas, ou para todos os usuários): usa esse perfil mesmo.
         } finally {
             Files.deleteIfExists(perfil);
         }
@@ -63,6 +68,9 @@ public final class RedeWifiWindows implements RedeWifi {
 
     @Override
     public void esquecer(String ssid) {
+        if (!criados.remove(ssid)) {
+            return; // perfil que já existia antes: deixa como está
+        }
         try {
             netsh("wlan", "delete", "profile", "name=" + ssid);
         } catch (IOException e) {
@@ -120,7 +128,7 @@ public final class RedeWifiWindows implements RedeWifi {
         try (InputStream in = p.getInputStream()) {
             ByteArrayOutputStream buf = new ByteArrayOutputStream();
             in.transferTo(buf);
-            saida = buf.toString(console());
+            saida = decodificar(buf.toByteArray());
         }
         try {
             if (!p.waitFor(20, TimeUnit.SECONDS)) {
@@ -137,11 +145,19 @@ public final class RedeWifiWindows implements RedeWifi {
         return saida;
     }
 
-    private static Charset console() {
+    /** O netsh às vezes responde em UTF-8 e às vezes na página do console (850): tenta UTF-8 primeiro. */
+    static String decodificar(byte[] bytes) {
         try {
-            return Charset.forName("Cp850");
-        } catch (RuntimeException e) {
-            return Charset.defaultCharset();
+            return StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                    .decode(java.nio.ByteBuffer.wrap(bytes)).toString();
+        } catch (java.nio.charset.CharacterCodingException e) {
+            try {
+                return new String(bytes, Charset.forName("Cp850"));
+            } catch (RuntimeException e2) {
+                return new String(bytes, Charset.defaultCharset());
+            }
         }
     }
 }

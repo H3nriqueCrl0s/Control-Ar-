@@ -32,21 +32,46 @@ public final class EnvioFirmware {
     private EnvioFirmware() {
     }
 
+    /** Último motivo de cada endereço que não respondeu (para a mensagem de erro). */
+    private static final java.util.Map<String, String> ULTIMAS_FALHAS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    public static String ultimasFalhas() {
+        return ULTIMAS_FALHAS.entrySet().stream().map(e -> e.getKey() + ": " + e.getValue())
+                .sorted().reduce((a, b) -> a + "; " + b).orElse("");
+    }
+
+    /** IP que o PC recebeu da válvula (192.168.4.x), se já recebeu. */
+    public static Optional<String> ipDoPcNaRedeDaValvula() {
+        try {
+            return java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces()).stream()
+                    .flatMap(i -> java.util.Collections.list(i.getInetAddresses()).stream())
+                    .filter(a -> a instanceof java.net.Inet4Address)
+                    .map(java.net.InetAddress::getHostAddress)
+                    .filter(ip -> ip.startsWith("192.168.4."))
+                    .findFirst();
+        } catch (java.net.SocketException e) {
+            return Optional.empty();
+        }
+    }
+
     /** Procura a página de atualização nos endereços dados; devolve a base (http://ip:porta) que respondeu. */
     public static Optional<URI> localizar(List<String> enderecos, int porta, Duration limite) {
         for (String ip : enderecos) {
             URI base = URI.create("http://" + ip + ":" + porta);
             try {
-                HttpURLConnection c = (HttpURLConnection) base.resolve("/serverIndex").toURL().openConnection();
+                HttpURLConnection c = (HttpURLConnection) base.resolve("/serverIndex").toURL().openConnection(java.net.Proxy.NO_PROXY);
                 c.setConnectTimeout((int) limite.toMillis());
                 c.setReadTimeout((int) limite.toMillis());
                 int codigo = c.getResponseCode();
                 c.disconnect();
                 if (codigo == 200) {
+                    ULTIMAS_FALHAS.clear();
                     return Optional.of(base);
                 }
+                ULTIMAS_FALHAS.put(ip + ":" + porta, "HTTP " + codigo);
             } catch (IOException e) {
-                // tenta o próximo
+                ULTIMAS_FALHAS.put(ip + ":" + porta, e.getClass().getSimpleName()
+                        + (e.getMessage() == null ? "" : " " + e.getMessage()));
             }
         }
         return Optional.empty();
@@ -61,7 +86,7 @@ public final class EnvioFirmware {
         byte[] fim = ("\r\n--" + fronteira + "--\r\n").getBytes(StandardCharsets.UTF_8);
         long total = inicio.length + arquivo.tamanho() + fim.length;
 
-        HttpURLConnection c = (HttpURLConnection) base.resolve("/update").toURL().openConnection();
+        HttpURLConnection c = (HttpURLConnection) base.resolve("/update").toURL().openConnection(java.net.Proxy.NO_PROXY);
         c.setRequestMethod("POST");
         c.setDoOutput(true);
         c.setConnectTimeout(5000);

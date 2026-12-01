@@ -56,4 +56,11 @@ class RedeWifiWindowsTest {
         assertTrue(xml.contains("<name>VALVULA_1</name>"));
         assertTrue(xml.contains("<keyMaterial>a&lt;b&amp;c</keyMaterial>"));
     }
+
+    @Test
+    void decodificaUtf8ECp850() {
+        String t = "Um perfil com esse nome já existe na política";
+        assertEquals(t, RedeWifiWindows.decodificar(t.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        assertEquals(t, RedeWifiWindows.decodificar(t.getBytes(java.nio.charset.Charset.forName("Cp850"))));
+    }
 }

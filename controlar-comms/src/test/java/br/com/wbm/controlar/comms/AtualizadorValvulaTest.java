@@ -92,6 +92,19 @@ class AtualizadorValvulaTest {
     }
 
     @Test
+    void avisaQuandoOPcNaoRecebeIp(@TempDir Path dir) throws Exception {
+        WifiFalso w = new WifiFalso();
+        EnvioFalso e = new EnvioFalso() {
+            @Override
+            public Optional<String> ipDoPc() { return Optional.empty(); }
+        };
+        var a = new AtualizadorValvula(w, e, Duration.ofMillis(200));
+        IOException ex = assertThrows(IOException.class, () -> a.atualizar(3, arquivo(dir), "s", MUDO));
+        assertTrue(ex.getMessage().contains("não recebeu IP"));
+        assertEquals("Fabrica", w.atual);
+    }
+
+    @Test
     void naoEnviaArquivoInvalido(@TempDir Path dir) throws Exception {
         Path f = dir.resolve("firmware.bin");
         Files.write(f, new byte[]{(byte) 0xE9});

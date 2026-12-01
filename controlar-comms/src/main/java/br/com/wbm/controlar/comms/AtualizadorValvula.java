@@ -25,6 +25,16 @@ public final class AtualizadorValvula {
     public interface Envio {
         Optional<URI> localizar(Duration limite);
 
+        /** IP do PC na rede da válvula; vazio enquanto o Windows ainda não recebeu um. */
+        default Optional<String> ipDoPc() {
+            return Optional.of("?");
+        }
+
+        /** Detalhe das últimas tentativas de achar a página, para a mensagem de erro. */
+        default String falhas() {
+            return "";
+        }
+
         EnvioFirmware.Resultado enviar(URI base, ArquivoFirmware arquivo, Ouvinte ouvinte, AtomicBoolean cancelado)
                 throws IOException;
     }
@@ -33,6 +43,16 @@ public final class AtualizadorValvula {
         @Override
         public Optional<URI> localizar(Duration limite) {
             return EnvioFirmware.localizar(EnvioFirmware.ENDERECOS, EnvioFirmware.PORTA, limite);
+        }
+
+        @Override
+        public Optional<String> ipDoPc() {
+            return EnvioFirmware.ipDoPcNaRedeDaValvula();
+        }
+
+        @Override
+        public String falhas() {
+            return EnvioFirmware.ultimasFalhas();
         }
 
         @Override
@@ -93,16 +113,31 @@ public final class AtualizadorValvula {
             entrou = true;
             parouSeCancelado();
 
-            o.etapa("Procurando a página de atualização da válvula…");
+            o.etapa("Esperando o PC receber um IP da válvula…");
+            Instant limiteIp = Instant.now().plus(esperaRede);
+            Optional<String> ip = envio.ipDoPc();
+            while (ip.isEmpty()) {
+                parouSeCancelado();
+                if (Instant.now().isAfter(limiteIp)) {
+                    throw new IOException("O PC entrou na rede " + ssid + ", mas não recebeu IP da válvula "
+                            + "(nenhum endereço 192.168.4.x). Confira a senha da rede e tente de novo.");
+                }
+                Thread.sleep(1000);
+                ip = envio.ipDoPc();
+            }
+
+            o.etapa("Procurando a página de atualização da válvula (PC com IP " + ip.get() + ")…");
             Optional<URI> base = Optional.empty();
-            Instant limitePagina = Instant.now().plus(esperaRede);
+            Instant limitePagina = Instant.now().plus(esperaRede.multipliedBy(2));
             while (base.isEmpty()) {
                 parouSeCancelado();
-                base = envio.localizar(Duration.ofSeconds(3));
+                base = envio.localizar(Duration.ofSeconds(4));
                 if (base.isEmpty()) {
                     if (Instant.now().isAfter(limitePagina)) {
-                        throw new IOException("O PC entrou na rede " + ssid
-                                + ", mas a página de atualização não respondeu.");
+                        String f = envio.falhas();
+                        throw new IOException("O PC entrou na rede " + ssid + " (IP " + ip.get()
+                                + "), mas a página de atualização não respondeu"
+                                + (f.isBlank() ? "." : " (" + f + ")."));
                     }
                     Thread.sleep(1000);
                 }
