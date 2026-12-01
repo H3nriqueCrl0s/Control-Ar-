@@ -108,6 +108,11 @@
 .atalho:selected { -fx-background-color: -c-acento; -fx-text-fill: white; -fx-font-weight: bold; }
 .dica-setpoint { -fx-text-fill: -c-texto-2; -fx-font-size: 11px; }
 
+/* ---------- Firmware ---------- */
+.passo-numero { -fx-background-color: -c-acento; -fx-text-fill: white; -fx-font-weight: bold; -fx-background-radius: 20; -fx-padding: 2 9 2 9; }
+.progress-bar > .bar { -fx-background-color: -c-acento; -fx-background-radius: 4; -fx-background-insets: 0; }
+.progress-bar > .track { -fx-background-radius: 4; }
+
 /* ---------- Log de eventos ---------- */
 .tabela-log { -fx-background-color: transparent; -fx-font-size: 12px; }
 .tabela-log .column-header-background { -fx-background-color: -c-painel; }

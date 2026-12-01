@@ -91,6 +91,23 @@ Em **Configuração avançada > Simulador**, com o app conectado:
 | ![Home](docs/previa_simulador.png) | ![Sem resposta](docs/previa_sem_resposta.png) | ![Configuração](docs/previa_configuracao.png) |
 
 
+## Atualizar firmware das válvulas (tela Firmware)
+
+O menu **⬆ Firmware** envia um `.bin` para uma válvula pelo Wi-Fi dela, do mesmo jeito que a página
+`/serverIndex` da válvula faz:
+
+1. Coloque a válvula em **modo setup** (pela página do mestre ou na própria válvula). O app não faz isso
+   pelo RS-485: o mestre recusa o setpoint 200 pelo Modbus. A válvula cria a rede `VALVULA_<n>`.
+2. Escolha o arquivo. O app confere se o nome começa com `valvula_`, termina em `.bin` e é uma imagem
+   de ESP32 (use o `.bin`, não o `.merged.bin`).
+3. Escolha a válvula e clique em **Atualizar válvula**. O app entra na rede `VALVULA_<n>` (via
+   `netsh wlan` no Windows), acha a página na porta 8082, envia o arquivo com barra de progresso e
+   devolve o PC para a rede Wi-Fi de antes, mesmo se der erro.
+4. Se o app estiver conectado ao mestre, ele espera a válvula voltar a aparecer no card (até 3 min).
+
+Cada tentativa vai para o log de eventos e para `atualizacoes_firmware.txt` na pasta dos relatórios.
+Fora do Windows (ou com `-Dcontrolar.firmware.simulado=true`) o Wi-Fi e o envio são simulados.
+
 ## Instalador Windows
 
 O operador não precisa instalar Java: o instalador traz o runtime junto.

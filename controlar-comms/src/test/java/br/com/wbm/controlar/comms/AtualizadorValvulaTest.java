@@ -1,0 +1,101 @@
+package br.com.wbm.controlar.comms;
+
+import br.com.wbm.controlar.core.ArquivoFirmware;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class AtualizadorValvulaTest {
+
+    static class WifiFalso implements RedeWifi {
+        String atual = "Fabrica";
+        List<String> visiveis = new ArrayList<>(List.of("Fabrica", "VALVULA_3"));
+        List<String> acoes = new ArrayList<>();
+
+        public Optional<String> redeAtual() { return Optional.ofNullable(atual); }
+        public List<String> redesVisiveis() { return visiveis; }
+        public void conectar(String ssid, String senha, Duration limite) { acoes.add("conectar " + ssid + " " + senha); atual = ssid; }
+        public void voltarPara(Optional<String> ssid) { acoes.add("voltar " + ssid.orElse("-")); atual = ssid.orElse(null); }
+        public void esquecer(String ssid) { acoes.add("esquecer " + ssid); }
+    }
+
+    static class EnvioFalso implements AtualizadorValvula.Envio {
+        boolean pagina = true;
+        IOException falha;
+        public Optional<URI> localizar(Duration limite) { return pagina ? Optional.of(URI.create("http://x")) : Optional.empty(); }
+        public EnvioFirmware.Resultado enviar(URI base, ArquivoFirmware a, AtualizadorValvula.Ouvinte o, AtomicBoolean c) throws IOException {
+            if (falha != null) throw falha;
+            o.progresso(1.0);
+            return new EnvioFirmware.Resultado(true, "ok");
+        }
+    }
+
+    static final AtualizadorValvula.Ouvinte MUDO = new AtualizadorValvula.Ouvinte() {
+        public void etapa(String t) { }
+        public void progresso(double f) { }
+    };
+
+    ArquivoFirmware arquivo(Path dir) throws IOException {
+        Path f = dir.resolve("valvula_v4_3.bin");
+        Files.write(f, new byte[]{(byte) 0xE9, 1});
+        return ArquivoFirmware.ler(f);
+    }
+
+    @Test
+    void atualizaEVoltaParaARedeDeAntes(@TempDir Path dir) throws Exception {
+        WifiFalso w = new WifiFalso();
+        var r = new AtualizadorValvula(w, new EnvioFalso(), Duration.ofSeconds(2)).atualizar(3, arquivo(dir), "senha", MUDO);
+        assertTrue(r.confirmado());
+        assertEquals(List.of("conectar VALVULA_3 senha", "voltar Fabrica", "esquecer VALVULA_3"), w.acoes);
+        assertEquals("Fabrica", w.atual);
+    }
+
+    @Test
+    void voltaParaARedeMesmoQuandoOEnvioFalha(@TempDir Path dir) throws Exception {
+        WifiFalso w = new WifiFalso();
+        EnvioFalso e = new EnvioFalso();
+        e.falha = new IOException("A válvula recusou: x");
+        var a = new AtualizadorValvula(w, e, Duration.ofSeconds(2));
+        assertThrows(IOException.class, () -> a.atualizar(3, arquivo(dir), "s", MUDO));
+        assertEquals("Fabrica", w.atual);
+    }
+
+    @Test
+    void avisaQuandoARedeNaoAparece(@TempDir Path dir) throws Exception {
+        WifiFalso w = new WifiFalso();
+        var a = new AtualizadorValvula(w, new EnvioFalso(), Duration.ofMillis(100));
+        IOException ex = assertThrows(IOException.class, () -> a.atualizar(7, arquivo(dir), "s", MUDO));
+        assertTrue(ex.getMessage().contains("VALVULA_7"));
+        assertTrue(w.acoes.isEmpty(), "não deve mexer no Wi-Fi");
+    }
+
+    @Test
+    void avisaQuandoAPaginaNaoResponde(@TempDir Path dir) throws Exception {
+        WifiFalso w = new WifiFalso();
+        EnvioFalso e = new EnvioFalso();
+        e.pagina = false;
+        var a = new AtualizadorValvula(w, e, Duration.ofMillis(200));
+        IOException ex = assertThrows(IOException.class, () -> a.atualizar(3, arquivo(dir), "s", MUDO));
+        assertTrue(ex.getMessage().contains("página"));
+        assertEquals("Fabrica", w.atual);
+    }
+
+    @Test
+    void naoEnviaArquivoInvalido(@TempDir Path dir) throws Exception {
+        Path f = dir.resolve("firmware.bin");
+        Files.write(f, new byte[]{(byte) 0xE9});
+        var a = new AtualizadorValvula(new WifiFalso(), new EnvioFalso(), Duration.ofSeconds(1));
+        assertThrows(IOException.class, () -> a.atualizar(3, ArquivoFirmware.ler(f), "s", MUDO));
+    }
+}

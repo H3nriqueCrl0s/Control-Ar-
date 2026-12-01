@@ -100,6 +100,7 @@ public final class JanelaPrincipal extends Application {
     Scene cena;
     private MapaRegistradores mapa;
     private ServicoLeitura servico;
+    PainelAtualizacaoFirmware firmware;
     private FonteSimulada simulador;
     private String detalheConexao = "";
     private ConfiguracaoSerial cfgAtual;
@@ -210,6 +211,9 @@ public final class JanelaPrincipal extends Application {
             if (servico == null) {
                 montarCards(n);
                 controle.definirQuantidade(n);
+                if (firmware != null) {
+                    firmware.definirQuantidade(n);
+                }
             }
         });
         Label legenda = new Label("Clique num card para escolher a válvula no controle");
@@ -253,7 +257,16 @@ public final class JanelaPrincipal extends Application {
         VBox.setVgrow(configuracao, Priority.ALWAYS);
         StackPane envoltoConfig = new StackPane(paginaConfig);
         envoltoConfig.setPadding(new Insets(16));
-        paginas.getChildren().setAll(visaoGeral, envoltoConfig);
+        firmware = new PainelAtualizacaoFirmware(() -> cena.getWindow(), log, () -> ultimaPasta,
+                () -> servico != null,
+                no -> {
+                    LeituraValvula l = anteriores.get(no);
+                    return l != null && br.com.wbm.controlar.core.CodigosErro.classificar(l.erro())
+                            != br.com.wbm.controlar.core.CategoriaErro.SEM_COMUNICACAO;
+                },
+                Boolean.getBoolean("controlar.firmware.simulado"));
+        firmware.definirQuantidade(quantidade.getValue());
+        paginas.getChildren().setAll(visaoGeral, envoltoConfig, firmware);
 
         // --- Menu lateral ---
         Label icone = new Label("◎");
@@ -268,6 +281,7 @@ public final class JanelaPrincipal extends Application {
         logo.setPadding(new Insets(4, 4, 18, 4));
         ToggleButton itemGeral = itemMenu("⌂", "Visão Geral", visaoGeral);
         ToggleButton itemConfig = itemMenu("⚙", "Configurações", envoltoConfig);
+        ToggleButton itemFirmware = itemMenu("⬆", "Firmware", firmware);
         itemGeral.setSelected(true);
         mostrarPagina(visaoGeral);
         menu.selectedToggleProperty().addListener((o, a, n) -> {
@@ -291,7 +305,7 @@ public final class JanelaPrincipal extends Application {
         Region espacoLogo = new Region();
         HBox.setHgrow(espacoLogo, Priority.ALWAYS);
         logo.getChildren().addAll(espacoLogo, recolher);
-        VBox lateral = new VBox(6, logo, itemGeral, itemConfig, espacoMenu, botaoTema, versao);
+        VBox lateral = new VBox(6, logo, itemGeral, itemConfig, itemFirmware, espacoMenu, botaoTema, versao);
         lateral.getStyleClass().add("lateral");
         lateral.setPadding(new Insets(18, 12, 14, 12));
         Runnable aplicarMenu = () -> {
@@ -306,7 +320,7 @@ public final class JanelaPrincipal extends Application {
             }
             ((javafx.scene.Node) logo.getChildren().get(1)).setVisible(!r);
             ((javafx.scene.Node) logo.getChildren().get(1)).setManaged(!r);
-            for (ToggleButton b : List.of(itemGeral, itemConfig)) {
+            for (ToggleButton b : List.of(itemGeral, itemConfig, itemFirmware)) {
                 String[] t = (String[]) b.getUserData();
                 b.setText(r ? t[0] : t[0] + "   " + t[1]);
                 b.setTooltip(r ? new javafx.scene.control.Tooltip(t[1]) : null);
