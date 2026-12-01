@@ -1,0 +1,36 @@
+CONTROLAR MONITOR - RELATORIO DE MONITORAMENTO
+Versao do app      : dev
+N de serie         : 0009
+Valvula (no)       : 4
+Mestre (ID)        : 201
+Operador           : Henrique
+Inicio / fim       : 29/11/2026 20:46:07 / 29/11/2026 20:46:16
+Duracao planejada  : 8 s
+Serial             : Simulador (sem hardware), ID 201
+Mapa registradores : rev2_4-preliminar
+Situacao           : COMPLETO
+
+DATA       HORA     SETPOINT POSICAO ERRO TEMP(C) RESP(ms) RESULTADO
+29/11/2026 20:46:08       90      16    3      32       40 OK
+29/11/2026 20:46:08       90      17    3      32       40 OK
+29/11/2026 20:46:09       90      18    3      32       40 OK
+29/11/2026 20:46:09       90      19    3      33       40 OK
+29/11/2026 20:46:10        -       -    -       -        - TIMEOUT
+29/11/2026 20:46:10       90      20    3      33       40 OK
+29/11/2026 20:46:11       90      21    3      33       40 OK
+29/11/2026 20:46:11        -       -    -       -        - TIMEOUT
+29/11/2026 20:46:12       90      22    3      33       40 OK
+29/11/2026 20:46:12        -       -    -       -        - TIMEOUT
+29/11/2026 20:46:13       90      23    3      32       40 OK
+29/11/2026 20:46:14       90      24    3      33       40 OK
+29/11/2026 20:46:14       90      25    3      32       40 OK
+29/11/2026 20:46:15        -       -    -       -        - TIMEOUT
+29/11/2026 20:46:15        -       -    -       -        - TIMEOUT
+29/11/2026 20:46:16        -       -    -       -        - TIMEOUT
+
+RESUMO
+Leituras ok / total: 10 / 16
+Posicao min / max  : 16 / 25
+Temp min / max     : 32 / 33
+Erros observados   : 3 Erro 3 da válvula
+Falhas de leitura  : 6 (sem resposta ou resposta invalida do mestre)

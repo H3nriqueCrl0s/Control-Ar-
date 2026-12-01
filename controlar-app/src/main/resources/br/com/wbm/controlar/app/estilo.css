@@ -40,3 +40,9 @@
 .config-titulo { -fx-font-size: 15px; -fx-font-weight: bold; -fx-padding: 6 0 0 0; }
 .config-dica { -fx-text-fill: #6b7280; }
 .config-aviso { -fx-text-fill: #b45309; }
+
+.botao-ciclo { -fx-font-weight: bold; }
+.info-ciclo { -fx-text-fill: #1e3a8a; -fx-font-weight: bold; -fx-background-color: #dbeafe; -fx-padding: 8 12 8 12; }
+.card-no-ciclo .card-titulo { -fx-text-fill: #1d4ed8; }
+.card-no-ciclo .card-serie { -fx-background-color: #eef2ff; -fx-text-fill: #1d4ed8; -fx-font-weight: bold; }
+.dialogo-erro { -fx-text-fill: #b91c1c; -fx-font-weight: bold; }

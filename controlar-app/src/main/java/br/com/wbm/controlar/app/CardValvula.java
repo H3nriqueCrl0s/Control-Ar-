@@ -81,6 +81,23 @@ final class CardValvula extends VBox {
         getChildren().addAll(topo, grade, estado, rodape);
     }
 
+    /** Trava o nº de série durante o ciclo: ele já está no relatório. */
+    void definirSerieEditavel(boolean editavel) {
+        serie.setEditable(editavel);
+    }
+
+    void definirSerie(String valor) {
+        serie.setText(valor == null ? "" : valor);
+    }
+
+    /** Destaca as válvulas que estão no ciclo em andamento. */
+    void marcarNoCiclo(boolean noCiclo) {
+        getStyleClass().remove("card-no-ciclo");
+        if (noCiclo) {
+            getStyleClass().add("card-no-ciclo");
+        }
+    }
+
     int no() {
         return no;
     }

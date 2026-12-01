@@ -4,7 +4,11 @@ import br.com.wbm.controlar.comms.FonteModbusRtu;
 import br.com.wbm.controlar.comms.FonteSimulada;
 import br.com.wbm.controlar.comms.PortasSeriais;
 import br.com.wbm.controlar.core.CategoriaErro;
+import br.com.wbm.controlar.core.ConfiguracaoCiclo;
 import br.com.wbm.controlar.core.ConfiguracaoSerial;
+import br.com.wbm.controlar.core.GeradorRelatorios;
+import br.com.wbm.controlar.core.RegistroCiclo;
+import br.com.wbm.controlar.core.RelatorioTxt;
 import br.com.wbm.controlar.core.EstadoConexao;
 import br.com.wbm.controlar.core.FonteDeDados;
 import br.com.wbm.controlar.core.MapaRegistradores;
@@ -33,7 +37,10 @@ import javafx.scene.layout.Region;
 import javafx.stage.Stage;
 
 import java.io.IOException;
+import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -51,11 +58,13 @@ public final class JanelaPrincipal extends Application {
     final TextField deviceId = new TextField("201");
     final Spinner<Integer> quantidade = new Spinner<>(1, 20, 20);
     final Button conectar = new Button("Conectar");
+    final Button ciclo = new Button("Iniciar ciclo");
     final TabPane abas = new TabPane();
     private final Button atualizarPortas = new Button("↻");
     private final Label estado = new Label(EstadoConexao.DESCONECTADO.rotulo());
     private final Label resumo = new Label("");
     private final Label ultima = new Label("");
+    private final Label infoCiclo = new Label("");
     private final FlowPane grade = new FlowPane(12, 12);
     private final List<CardValvula> cards = new ArrayList<>();
     private final Map<Integer, String> series = new HashMap<>();
@@ -66,6 +75,12 @@ public final class JanelaPrincipal extends Application {
     private ServicoLeitura servico;
     private FonteSimulada simulador;
     private String detalheConexao = "";
+    private ConfiguracaoSerial cfgAtual;
+    private String descricaoFonte = "";
+    RegistroCiclo cicloAtual;
+    Alert ultimoAviso;
+    private String ultimoOperador = "";
+    private Path ultimaPasta = DialogoCiclo.pastaPadrao();
 
     @Override
     public void start(Stage palco) {
@@ -92,13 +107,22 @@ public final class JanelaPrincipal extends Application {
         atualizarPortas.setOnAction(e -> listarPortas());
         conectar.setDefaultButton(true);
         conectar.setOnAction(e -> alternarConexao());
+        ciclo.setDisable(true);
+        ciclo.getStyleClass().add("botao-ciclo");
+        ciclo.setOnAction(e -> {
+            if (cicloAtual == null) {
+                abrirDialogoCiclo();
+            } else {
+                encerrarCiclo(RegistroCiclo.MotivoFim.ENCERRADO_PELO_OPERADOR);
+            }
+        });
 
         HBox barra = new HBox(8,
                 new Label("Porta"), porta, atualizarPortas,
                 new Label("BaudRate"), baud,
                 new Label("Device ID"), deviceId,
                 new Label("Válvulas"), quantidade,
-                conectar);
+                conectar, ciclo);
         barra.setAlignment(Pos.CENTER_LEFT);
         barra.setPadding(new Insets(10));
         barra.getStyleClass().add("barra-conexao");
@@ -113,7 +137,11 @@ public final class JanelaPrincipal extends Application {
             }
         });
 
-        Tab home = new Tab("Home", rolagem);
+        infoCiclo.setMaxWidth(Double.MAX_VALUE);
+        infoCiclo.setVisible(false);
+        infoCiclo.managedProperty().bind(infoCiclo.visibleProperty());
+        javafx.scene.layout.VBox.setVgrow(rolagem, Priority.ALWAYS);
+        Tab home = new Tab("Home", new javafx.scene.layout.VBox(infoCiclo, rolagem));
         Tab avancada = new Tab("Configuração avançada", configuracao);
         abas.getTabs().setAll(home, avancada);
         abas.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
@@ -123,6 +151,7 @@ public final class JanelaPrincipal extends Application {
         Label infoMapa = new Label("Mapa " + mapa.versao() + " · v" + Versao.atual());
         infoMapa.getStyleClass().add("barra-estado-info");
         estado.getStyleClass().add("estado-desligado");
+        infoCiclo.getStyleClass().add("info-ciclo");
         HBox rodape = new HBox(16, estado, resumo, ultima, espaco, infoMapa);
         rodape.setAlignment(Pos.CENTER_LEFT);
         rodape.setPadding(new Insets(6, 10, 6, 10));
@@ -160,6 +189,10 @@ public final class JanelaPrincipal extends Application {
 
     void alternarConexao() {
         if (servico != null) {
+            if (cicloAtual != null) {
+                encerrarCiclo(RegistroCiclo.MotivoFim.CONEXAO_ENCERRADA);
+            }
+            ciclo.setDisable(true);
             servico.parar();
             servico = null;
             simulador = null;
@@ -181,6 +214,7 @@ public final class JanelaPrincipal extends Application {
             erro("Configuração inválida", e.getMessage());
             return;
         }
+        cfgAtual = cfg;
         FonteDeDados fonte;
         if (SIMULADOR.equals(cfg.porta())) {
             simulador = new FonteSimulada();
@@ -190,6 +224,7 @@ public final class JanelaPrincipal extends Application {
         } else {
             fonte = new FonteModbusRtu(cfg, mapa);
         }
+        descricaoFonte = SIMULADOR.equals(cfg.porta()) ? SIMULADOR + ", ID " + cfg.deviceId() : cfg.descricao();
         montarCards(quantidade.getValue());
         servico = new ServicoLeitura(fonte, quantidade.getValue(), Duration.ofMillis(cfg.intervaloMs()),
                 new ServicoLeitura.Ouvinte() {
@@ -205,6 +240,7 @@ public final class JanelaPrincipal extends Application {
                 });
         habilitarCampos(false);
         conectar.setText("Desconectar");
+        ciclo.setDisable(false);
         servico.iniciar();
     }
 
@@ -213,6 +249,13 @@ public final class JanelaPrincipal extends Application {
             return; // leitura que chegou depois de desconectar
         }
         cards.forEach(c -> c.atualizar(v));
+        if (cicloAtual != null) {
+            cicloAtual.registrar(v);
+            mostrarCiclo(v.horario());
+            if (cicloAtual.duracaoAtingida(v.horario())) {
+                encerrarCiclo(RegistroCiclo.MotivoFim.DURACAO_ATINGIDA);
+            }
+        }
         if (servico.estado() == EstadoConexao.CONECTADO) {
             // Porta aberta não basta: o estado mostra também se o mestre está respondendo.
             estado.setText(v.sucesso() ? "Conectado · " + detalheConexao : "Conectado · mestre não responde");
@@ -227,9 +270,88 @@ public final class JanelaPrincipal extends Application {
         long ok = cards.stream().filter(c -> c.categoriaAtual() == CategoriaErro.OK).count();
         long semCom = cards.stream().filter(c -> c.categoriaAtual() == CategoriaErro.SEM_COMUNICACAO).count();
         long comErro = cards.size() - ok - semCom;
-        resumo.setText(ok + " ok · " + comErro + " com erro ou aviso · " + semCom + " sem comunicação");
+        resumo.setText(ok + " ok · " + comErro + " erro/aviso · " + semCom + " sem comunicação");
         ultima.setText("Última leitura " + v.tempoRespostaMs() + " ms");
         ultima.getStyleClass().setAll("label");
+    }
+
+    private void abrirDialogoCiclo() {
+        DialogoCiclo d = new DialogoCiclo(cena.getWindow(), cards.size(), series, ultimoOperador, ultimaPasta);
+        d.showAndWait().ifPresent(this::iniciarCiclo);
+    }
+
+    /** Começa a gravar as leituras para os relatórios. */
+    void iniciarCiclo(ConfiguracaoCiclo c) {
+        if (servico == null || cicloAtual != null) {
+            return;
+        }
+        ultimoOperador = c.operador();
+        ultimaPasta = c.pasta();
+        cicloAtual = new RegistroCiclo(c, Instant.now());
+        for (CardValvula card : cards) {
+            var ns = c.series().get(card.no());
+            series.put(card.no(), ns == null ? "" : ns.valor());
+            card.definirSerie(ns == null ? "" : ns.valor());
+            card.definirSerieEditavel(false);
+            card.marcarNoCiclo(ns != null);
+        }
+        ciclo.setText("Encerrar ciclo");
+        infoCiclo.setVisible(true);
+        mostrarCiclo(cicloAtual.inicio());
+    }
+
+    private void mostrarCiclo(Instant agora) {
+        RegistroCiclo c = cicloAtual;
+        String total = c.configuracao().duracao().map(JanelaPrincipal::relogio).orElse("sem limite");
+        infoCiclo.setText("Ciclo em andamento: " + relogio(c.decorrido(agora)) + " de " + total + " · "
+                + c.configuracao().series().size() + " válvula(s) · " + c.totalVarreduras() + " leituras gravadas · operador "
+                + c.configuracao().operador() + " · relatórios em " + c.configuracao().pasta());
+    }
+
+    private static String relogio(Duration d) {
+        long s = Math.max(0, d.toSeconds());
+        return s >= 3600 ? "%d:%02d:%02d".formatted(s / 3600, s / 60 % 60, s % 60) : "%02d:%02d".formatted(s / 60, s % 60);
+    }
+
+    /** Fecha o ciclo e grava um .txt por válvula (ERS RF22, RF24). */
+    void encerrarCiclo(RegistroCiclo.MotivoFim motivo) {
+        RegistroCiclo c = cicloAtual;
+        if (c == null) {
+            return;
+        }
+        cicloAtual = null;
+        c.finalizar(Instant.now(), motivo);
+        for (CardValvula card : cards) {
+            card.definirSerieEditavel(true);
+            card.marcarNoCiclo(false);
+        }
+        ciclo.setText("Iniciar ciclo");
+        infoCiclo.setText("");
+        infoCiclo.setVisible(false);
+        try {
+            List<Path> arquivos = GeradorRelatorios.gravar(c, contexto());
+            StringBuilder lista = new StringBuilder();
+            arquivos.forEach(a -> lista.append(a.getFileName()).append('\n'));
+            aviso(Alert.AlertType.INFORMATION, "Ciclo encerrado: " + motivo.texto(),
+                    arquivos.size() + " relatório(s) salvo(s) em\n" + c.configuracao().pasta() + "\n\n" + lista);
+        } catch (IOException | RuntimeException e) {
+            aviso(Alert.AlertType.ERROR, "Não foi possível salvar os relatórios",
+                    e.getMessage() + "\n\nPasta: " + c.configuracao().pasta());
+        }
+    }
+
+    private RelatorioTxt.Contexto contexto() {
+        int id = cfgAtual == null ? 0 : cfgAtual.deviceId();
+        return new RelatorioTxt.Contexto(Versao.atual(), id, descricaoFonte, mapa.versao(), ZoneId.systemDefault());
+    }
+
+    /** Aviso que não bloqueia a leitura (o ciclo pode terminar no meio de uma atualização da tela). */
+    private void aviso(Alert.AlertType tipo, String titulo, String texto) {
+        Alert a = new Alert(tipo, texto);
+        a.setHeaderText(titulo);
+        a.initOwner(cena.getWindow());
+        ultimoAviso = a;
+        a.show();
     }
 
     private void mostrarEstado(EstadoConexao e, String detalhe) {
@@ -273,6 +395,18 @@ public final class JanelaPrincipal extends Application {
 
     @Override
     public void stop() {
+        if (cicloAtual != null) {
+            // Fechar a janela no meio do ciclo não pode perder as leituras.
+            RegistroCiclo c = cicloAtual;
+            cicloAtual = null;
+            c.finalizar(Instant.now(), RegistroCiclo.MotivoFim.CONEXAO_ENCERRADA);
+            try {
+                GeradorRelatorios.gravar(c, contexto());
+            } catch (IOException | RuntimeException e) {
+                System.getLogger(JanelaPrincipal.class.getName())
+                        .log(System.Logger.Level.ERROR, "Relatórios não gravados ao fechar", e);
+            }
+        }
         if (servico != null) {
             servico.parar();
         }

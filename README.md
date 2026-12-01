@@ -2,7 +2,7 @@
 
 Aplicativo de PC, **somente leitura**, que lê o ESP32 mestre ControlAR pela RS-485 (Modbus RTU) e mostra as válvulas em cards. Ele nunca escreve no mestre: o código só sabe montar as funções Modbus 03 e 04.
 
-Situação: **Etapa 4 do plano** (interface com dados simulados). Já funciona com o mestre simulado. A leitura do mestre real está pronta, mas só vai ser validada na bancada (Etapa 2). Relatórios .txt entram na Etapa 6.
+Situação: **Etapas 4 e 6 do plano** com dados simulados (interface, ciclo de monitoramento e relatórios .txt). A leitura do mestre real está pronta, mas só vai ser validada na bancada (Etapas 2 e 5).
 
 ## Pré-requisitos
 
@@ -28,7 +28,7 @@ Na pasta deste README:
 mvn clean install
 ```
 
-Compila os três módulos e roda os testes automáticos (34 testes). Tem que terminar com `BUILD SUCCESS`.
+Compila os três módulos e roda os testes automáticos (40 testes). Tem que terminar com `BUILD SUCCESS`.
 
 ## Executar
 
@@ -46,6 +46,19 @@ O simulador mostra de propósito todos os estados do card: válvula 4 com erro, 
 
 - **Home:** um card por válvula com setpoint, posição, temperatura, código de erro, hora e tempo de resposta (ms). No campo **NS** de cada card vai o número de série de 4 dígitos (zeros à esquerda são mantidos; com menos de 4 dígitos o campo fica laranja). A barra de baixo mostra o estado da conexão, um resumo (ok, com erro, sem comunicação) e o tempo da última leitura.
 - **Configuração avançada:** paridade, data bits, stop bits, timeout, tentativas, intervalo entre leituras e função de leitura (03 ou 04), com botão **Restaurar padrão**. Esses campos travam enquanto está conectado. A tela mostra também o mapa de registradores em uso.
+
+### Ciclo de monitoramento e relatórios
+
+1. Conecte e clique em **Iniciar ciclo**.
+2. Informe o operador, a duração em minutos (ou marque **Até eu encerrar**), a pasta dos relatórios e o nº de série de 4 dígitos das válvulas que entram no ciclo. Só as válvulas com nº de série entram. O app não deixa começar com nº de série incompleto ou repetido.
+3. Durante o ciclo, uma faixa azul mostra o tempo, quantas leituras foram gravadas e a pasta. Os nº de série ficam travados. Todas as leituras, inclusive as falhas, são gravadas com data, hora e tempo de resposta.
+4. O ciclo termina sozinho na duração escolhida, ou em **Encerrar ciclo**. Desconectar ou fechar o app também encerra e grava os relatórios.
+
+Cada válvula do ciclo gera um arquivo `NS<série>_<AAAAMMDD>_<HHMMSS>.txt` (UTF-8). Um arquivo nunca sobrescreve outro: se o nome já existe, vira `_2`, `_3`. O relatório sai **INCOMPLETO**, com o motivo, quando o ciclo é encerrado antes da duração planejada ou quando a válvula não teve nenhuma leitura válida. Veja um exemplo em [docs/exemplo_relatorio_NS0009.txt](docs/exemplo_relatorio_NS0009.txt).
+
+| Início do ciclo | Ciclo em andamento | Fim do ciclo |
+|---|---|---|
+| ![Diálogo](docs/previa_dialogo_ciclo.png) | ![Ciclo](docs/previa_ciclo.png) | ![Fim](docs/previa_fim_ciclo.png) |
 
 ### Testar os estados de falha com o simulador
 
