@@ -21,9 +21,15 @@ public final class ServicoLeitura implements AutoCloseable {
         void aoLerVarredura(Varredura varredura);
 
         void aoMudarEstado(EstadoConexao estado, String detalhe);
+
+        /** Versões de firmware lidas do mestre (logo após conectar e depois a cada minuto). */
+        default void aoLerFirmware(VersoesFirmware versoes) {
+        }
     }
 
     private static final System.Logger LOG = System.getLogger(ServicoLeitura.class.getName());
+    /** Versões mudam raramente: basta ler uma vez por minuto. */
+    static final Duration INTERVALO_FIRMWARE = Duration.ofMinutes(1);
 
     private final FonteDeDados fonte;
     private final int quantidade;
@@ -32,6 +38,7 @@ public final class ServicoLeitura implements AutoCloseable {
     private final Clock relogio;
     private ScheduledExecutorService executor;
     private volatile EstadoConexao estado = EstadoConexao.DESCONECTADO;
+    private java.time.Instant proximaLeituraFirmware = java.time.Instant.MIN;
 
     public ServicoLeitura(FonteDeDados fonte, int quantidade, Duration intervalo, Ouvinte ouvinte) {
         this(fonte, quantidade, intervalo, ouvinte, Clock.systemDefaultZone());
@@ -126,6 +133,7 @@ public final class ServicoLeitura implements AutoCloseable {
         try {
             fonte.conectar();
             mudarEstado(EstadoConexao.CONECTADO, fonte.descricao());
+            proximaLeituraFirmware = java.time.Instant.MIN;
             ler();
         } catch (FalhaComunicacao f) {
             fonte.desconectar();
@@ -147,6 +155,27 @@ public final class ServicoLeitura implements AutoCloseable {
             }
         }
         ouvinte.aoLerVarredura(v);
+        if (v.sucesso()) {
+            lerFirmwareSeDevido();
+        }
+    }
+
+    private void lerFirmwareSeDevido() {
+        java.time.Instant agora = relogio.instant();
+        if (agora.isBefore(proximaLeituraFirmware) || !fonte.conectado()) {
+            return;
+        }
+        proximaLeituraFirmware = agora.plus(INTERVALO_FIRMWARE);
+        try {
+            ouvinte.aoLerFirmware(fonte.lerFirmware());
+        } catch (FalhaComunicacao f) {
+            // Não derruba o ciclo: tenta de novo no próximo minuto.
+            LOG.log(System.Logger.Level.WARNING, "Falha ao ler versões de firmware: {0}", f.getMessage());
+            if (f.tipo().exigeReconexao()) {
+                fonte.desconectar();
+                mudarEstado(EstadoConexao.RECONECTANDO, f.getMessage());
+            }
+        }
     }
 
     private void mudarEstado(EstadoConexao novo, String detalhe) {

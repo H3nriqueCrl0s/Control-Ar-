@@ -9,7 +9,6 @@ import br.com.wbm.controlar.core.HistoricoFirmware;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.application.Platform;
-import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
@@ -20,7 +19,6 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.ProgressBar;
-import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -45,7 +43,7 @@ import java.util.function.Supplier;
  * O app não consegue pôr a válvula em setup (o mestre recusa o setpoint 200 pelo Modbus); o
  * operador faz isso antes, pela página do mestre ou na própria válvula.
  */
-final class PainelAtualizacaoFirmware extends ScrollPane {
+final class PainelAtualizacaoFirmware extends VBox {
     /** Senha que o firmware da válvula usa no ponto de acesso do modo setup (setup.ino). */
     static final String SENHA_PADRAO = "wbm_technology";
     private static final DateTimeFormatter DATA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
@@ -91,7 +89,7 @@ final class PainelAtualizacaoFirmware extends ScrollPane {
                 envioSimulado ? AtualizadorValvula.envioSimulado() : AtualizadorValvula.ENVIO_REAL,
                 java.time.Duration.ofSeconds(25));
 
-        Label titulo = new Label("Atualizar firmware da válvula");
+        Label titulo = new Label("Atualizar firmware de uma válvula");
         titulo.getStyleClass().add("painel-titulo");
         Label dica = new Label("Antes de começar, coloque a válvula em modo setup (pela página do mestre ou na própria "
                 + "válvula). Ela cria a rede Wi-Fi VALVULA_<número>. O PC precisa ter Wi-Fi e estar perto da válvula; "
@@ -164,11 +162,8 @@ final class PainelAtualizacaoFirmware extends ScrollPane {
             cabecalho.getChildren().add(aviso);
         }
         cabecalho.getStyleClass().add("painel");
-        VBox conteudo = new VBox(14, cabecalho, passo1, passo2, passo3, painelHist);
-        conteudo.setPadding(new Insets(16));
-        conteudo.setMaxWidth(900);
-        setContent(conteudo);
-        setFitToWidth(true);
+        setSpacing(14);
+        getChildren().addAll(cabecalho, passo1, passo2, passo3, painelHist);
 
         definirQuantidade(20);
         atualizarBotoes();

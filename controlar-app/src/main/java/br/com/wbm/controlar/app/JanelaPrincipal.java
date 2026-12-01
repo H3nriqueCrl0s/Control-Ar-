@@ -17,6 +17,7 @@ import br.com.wbm.controlar.core.LeituraValvula;
 import br.com.wbm.controlar.core.MapaRegistradores;
 import br.com.wbm.controlar.core.ServicoLeitura;
 import br.com.wbm.controlar.core.Varredura;
+import br.com.wbm.controlar.core.VersoesFirmware;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
@@ -78,6 +79,9 @@ public final class JanelaPrincipal extends Application {
     private final Label infoValvulas = new Label("-");
     private final Label infoResumo = new Label("-");
     private final Label infoUltima = new Label("-");
+    private final Label infoFirmware = new Label("-");
+    final PainelFirmware painelFirmware = new PainelFirmware();
+    VersoesFirmware versoesAtuais;
     private final Button botaoTema = new Button();
     private final Button recolher = new Button("«");
     private final Button botaoPaineis = new Button();
@@ -188,7 +192,8 @@ public final class JanelaPrincipal extends Application {
         info.setVgap(3);
         int li = 0;
         for (Object[] par : new Object[][]{{"Mestre (ID)", infoId}, {"Função / mapa", infoFuncao},
-                {"Válvulas", infoValvulas}, {"Situação", infoResumo}, {"Última leitura", infoUltima}}) {
+                {"Válvulas", infoValvulas}, {"Situação", infoResumo}, {"Última leitura", infoUltima},
+                {"Firmware", infoFirmware}}) {
             Label nome = new Label((String) par[0]);
             nome.getStyleClass().add("info-nome");
             ((Label) par[1]).getStyleClass().add("info-valor");
@@ -257,6 +262,11 @@ public final class JanelaPrincipal extends Application {
         VBox.setVgrow(configuracao, Priority.ALWAYS);
         StackPane envoltoConfig = new StackPane(paginaConfig);
         envoltoConfig.setPadding(new Insets(16));
+        VBox paginaFw = new VBox(10, titulo("Versões de firmware"), painelFirmware);
+        paginaFw.getStyleClass().add("painel");
+        paginaFw.setPrefHeight(470);
+        paginaFw.setMinHeight(Region.USE_PREF_SIZE);
+        VBox.setVgrow(painelFirmware, Priority.ALWAYS);
         firmware = new PainelAtualizacaoFirmware(() -> cena.getWindow(), log, () -> ultimaPasta,
                 () -> servico != null,
                 no -> {
@@ -266,7 +276,11 @@ public final class JanelaPrincipal extends Application {
                 },
                 Boolean.getBoolean("controlar.firmware.simulado"));
         firmware.definirQuantidade(quantidade.getValue());
-        paginas.getChildren().setAll(visaoGeral, envoltoConfig, firmware);
+        VBox conteudoFw = new VBox(14, paginaFw, firmware);
+        conteudoFw.setPadding(new Insets(16));
+        javafx.scene.control.ScrollPane envoltoFw = new javafx.scene.control.ScrollPane(conteudoFw);
+        envoltoFw.setFitToWidth(true);
+        paginas.getChildren().setAll(visaoGeral, envoltoFw, envoltoConfig);
 
         // --- Menu lateral ---
         Label icone = new Label("◎");
@@ -280,8 +294,8 @@ public final class JanelaPrincipal extends Application {
         logo.setAlignment(Pos.CENTER_LEFT);
         logo.setPadding(new Insets(4, 4, 18, 4));
         ToggleButton itemGeral = itemMenu("⌂", "Visão Geral", visaoGeral);
+        ToggleButton itemFw = itemMenu("⬆", "Firmware", envoltoFw);
         ToggleButton itemConfig = itemMenu("⚙", "Configurações", envoltoConfig);
-        ToggleButton itemFirmware = itemMenu("⬆", "Firmware", firmware);
         itemGeral.setSelected(true);
         mostrarPagina(visaoGeral);
         menu.selectedToggleProperty().addListener((o, a, n) -> {
@@ -305,7 +319,7 @@ public final class JanelaPrincipal extends Application {
         Region espacoLogo = new Region();
         HBox.setHgrow(espacoLogo, Priority.ALWAYS);
         logo.getChildren().addAll(espacoLogo, recolher);
-        VBox lateral = new VBox(6, logo, itemGeral, itemConfig, itemFirmware, espacoMenu, botaoTema, versao);
+        VBox lateral = new VBox(6, logo, itemGeral, itemFw, itemConfig, espacoMenu, botaoTema, versao);
         lateral.getStyleClass().add("lateral");
         lateral.setPadding(new Insets(18, 12, 14, 12));
         Runnable aplicarMenu = () -> {
@@ -320,7 +334,7 @@ public final class JanelaPrincipal extends Application {
             }
             ((javafx.scene.Node) logo.getChildren().get(1)).setVisible(!r);
             ((javafx.scene.Node) logo.getChildren().get(1)).setManaged(!r);
-            for (ToggleButton b : List.of(itemGeral, itemConfig, itemFirmware)) {
+            for (ToggleButton b : List.of(itemGeral, itemFw, itemConfig)) {
                 String[] t = (String[]) b.getUserData();
                 b.setText(r ? t[0] : t[0] + "   " + t[1]);
                 b.setTooltip(r ? new javafx.scene.control.Tooltip(t[1]) : null);
@@ -459,6 +473,7 @@ public final class JanelaPrincipal extends Application {
             cards.add(new CardValvula(no, series.get(no), s -> series.put(este, s), c -> selecionar(c.no())));
         }
         grade.getChildren().setAll(cards);
+        cards.forEach(c -> c.mostrarFirmware(versoesAtuais));
         resumo.setText("");
         anteriores.clear();
         if (controle != null) {
@@ -477,6 +492,9 @@ public final class JanelaPrincipal extends Application {
             simulador = null;
             cards.forEach(CardValvula::limpar);
             anteriores.clear();
+            versoesAtuais = null;
+            painelFirmware.mostrar(null);
+            infoFirmware.setText("-");
             habilitarCampos(true);
             conectar.setText("Conectar");
             conectar.getStyleClass().setAll("button", "botao-ok");
@@ -522,7 +540,13 @@ public final class JanelaPrincipal extends Application {
                     public void aoMudarEstado(EstadoConexao e, String detalhe) {
                         Platform.runLater(() -> mostrarEstado(e, detalhe));
                     }
+
+                    @Override
+                    public void aoLerFirmware(VersoesFirmware versoes) {
+                        Platform.runLater(() -> mostrarFirmware(versoes));
+                    }
                 });
+        painelFirmware.definirQuantidade(quantidade.getValue());
         habilitarCampos(false);
         controle.definirQuantidade(quantidade.getValue());
         controle.definirHabilitado(true);
@@ -624,6 +648,45 @@ public final class JanelaPrincipal extends Application {
         ultima.getStyleClass().setAll("label");
     }
 
+    /** Versões de firmware lidas do mestre: cards, página Firmware, painel do mestre, log e ciclo. */
+    void mostrarFirmware(VersoesFirmware v) {
+        if (servico == null) {
+            return; // chegou depois de desconectar
+        }
+        VersoesFirmware antes = versoesAtuais;
+        versoesAtuais = v;
+        cards.forEach(c -> c.mostrarFirmware(v));
+        painelFirmware.mostrar(v);
+        if (cicloAtual != null) {
+            cicloAtual.registrarFirmware(v);
+        }
+        int n = cards.size();
+        if (!v.suportado()) {
+            infoFirmware.setText("mestre sem suporte");
+            if (antes == null) {
+                log.registrar(null, "O firmware do mestre não informa as versões", "30300–30370", LogEventos.Tipo.INFO);
+            }
+            return;
+        }
+        int antigas = v.contar(VersoesFirmware.Status.DESATUALIZADA, n);
+        infoFirmware.setText("mestre " + v.versaoMestreTexto() + (antigas > 0 ? " · " + antigas + " válvula(s) desatualizada(s)" : ""));
+        if (antes == null || !antes.suportado()) {
+            log.registrar(null, "Versões de firmware lidas", "mestre " + v.versaoMestreTexto() + " · "
+                    + antigas + " desatualizada(s)", antigas > 0 ? LogEventos.Tipo.ALERTA : LogEventos.Tipo.OK);
+            return;
+        }
+        for (VersoesFirmware.Valvula val : v.valvulas()) {
+            if (val.no() > n) {
+                continue;
+            }
+            long buildAntes = antes.valvula(val.no()).map(VersoesFirmware.Valvula::build).orElse(0L);
+            if (val.conhecido() && val.build() != buildAntes) {
+                log.registrar(val.no(), "Nova versão de firmware", val.versaoTexto(),
+                        v.status(val) == VersoesFirmware.Status.DESATUALIZADA ? LogEventos.Tipo.ALERTA : LogEventos.Tipo.OK);
+            }
+        }
+    }
+
     /** Põe no log o que mudou desde a varredura anterior: resposta do mestre, erro, setpoint e posição. */
     private void registrarMudancas(Varredura v) {
         if (!v.sucesso()) {
@@ -673,6 +736,9 @@ public final class JanelaPrincipal extends Application {
         ultimoOperador = c.operador();
         ultimaPasta = c.pasta();
         cicloAtual = new RegistroCiclo(c, Instant.now());
+        if (versoesAtuais != null) {
+            cicloAtual.registrarFirmware(versoesAtuais);
+        }
         for (CardValvula card : cards) {
             var ns = c.series().get(card.no());
             series.put(card.no(), ns == null ? "" : ns.valor());
@@ -768,7 +834,7 @@ public final class JanelaPrincipal extends Application {
         if (e == EstadoConexao.DESCONECTADO) {
             resumo.setText("");
             ultima.setText("");
-            for (Label l : List.of(infoId, infoFuncao, infoValvulas, infoResumo, infoUltima)) {
+            for (Label l : List.of(infoId, infoFuncao, infoValvulas, infoResumo, infoUltima, infoFirmware)) {
                 l.setText("-");
             }
         }

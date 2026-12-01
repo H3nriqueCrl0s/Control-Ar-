@@ -67,7 +67,7 @@ class ServicoLeituraTest {
         }
     }
 
-    static final class Registro implements ServicoLeitura.Ouvinte {
+    static class Registro implements ServicoLeitura.Ouvinte {
         final List<Varredura> varreduras = java.util.Collections.synchronizedList(new ArrayList<>());
         final List<EstadoConexao> estados = java.util.Collections.synchronizedList(new ArrayList<>());
 
@@ -93,6 +93,49 @@ class ServicoLeituraTest {
         assertEquals(List.of(EstadoConexao.CONECTADO), r.estados);
         assertEquals(1, r.varreduras.size());
         assertTrue(r.varreduras.get(0).sucesso());
+    }
+
+    /** Relógio que o teste avança. */
+    static final class RelogioMovel extends Clock {
+        Instant agora = Instant.EPOCH;
+
+        @Override
+        public java.time.ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(java.time.ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return agora;
+        }
+    }
+
+    @Test
+    void leFirmwareAoConectarEDepoisUmaVezPorMinuto() {
+        FonteRoteiro f = new FonteRoteiro();
+        List<VersoesFirmware> lidas = new ArrayList<>();
+        Registro r = new Registro() {
+            @Override
+            public void aoLerFirmware(VersoesFirmware v) {
+                lidas.add(v);
+            }
+        };
+        RelogioMovel rel = new RelogioMovel();
+        ServicoLeitura s = new ServicoLeitura(f, 1, Duration.ofSeconds(1), r, rel);
+        s.passo(); // conecta, lê e pede firmware
+        assertEquals(1, lidas.size());
+        rel.agora = rel.agora.plusSeconds(30);
+        s.passo();
+        assertEquals(1, lidas.size());
+        rel.agora = rel.agora.plusSeconds(31);
+        s.passo();
+        assertEquals(2, lidas.size());
+        assertFalse(lidas.get(0).suportado()); // fonte sem firmware: padrão "não suportado"
     }
 
     @Test

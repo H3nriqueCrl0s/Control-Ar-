@@ -6,6 +6,7 @@ import br.com.wbm.controlar.core.FonteDeDados;
 import br.com.wbm.controlar.core.LeituraValvula;
 import br.com.wbm.controlar.core.ResultadoLeitura;
 import br.com.wbm.controlar.core.Varredura;
+import br.com.wbm.controlar.core.VersoesFirmware;
 
 import java.time.Clock;
 import java.util.ArrayList;
@@ -113,6 +114,29 @@ public final class FonteSimulada implements FonteDeDados {
             lista.add(new LeituraValvula(no, setpoint[no], posicao[no], erro, temperatura));
         }
         return Varredura.ok(relogio.instant(), (System.nanoTime() - inicio) / 1_000_000, lista);
+    }
+
+    /**
+     * Versões de mentira: mestre V3.1, quase todas as válvulas no build 26.11.29.03,
+     * a 5 e a 15 numa versão antiga e a 7 (sem comunicação) sem informação.
+     */
+    @Override
+    public VersoesFirmware lerFirmware() throws FalhaComunicacao {
+        if (!conectado) {
+            throw new FalhaComunicacao(ResultadoLeitura.PORTA_INDISPONIVEL, "Simulador desconectado");
+        }
+        int[] bloco = new int[VersoesFirmware.QUANTIDADE_REGISTRADORES];
+        bloco[0] = 31;
+        bloco[1] = 2611;
+        bloco[2] = 2903;
+        for (int no = 1; no <= 20; no++) {
+            boolean antiga = no == 5 || no == 15;
+            boolean semInfo = no == 7;
+            bloco[10 + no] = semInfo ? 0 : (antiga ? 2610 : 2611);
+            bloco[30 + no] = semInfo ? 0 : (antiga ? 1501 : 2903);
+            bloco[50 + no] = semInfo ? VersoesFirmware.NUNCA_ANUNCIOU : no % 12;
+        }
+        return VersoesFirmware.decodificar(relogio.instant(), bloco);
     }
 
     /** Probabilidade (0 a 1) de cada varredura terminar em timeout. */

@@ -8,6 +8,7 @@ import br.com.wbm.controlar.core.LeituraValvula;
 import br.com.wbm.controlar.core.NumeroSerie;
 import br.com.wbm.controlar.core.ResultadoLeitura;
 import br.com.wbm.controlar.core.Varredura;
+import br.com.wbm.controlar.core.VersoesFirmware;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Label;
@@ -47,6 +48,8 @@ final class CardValvula extends VBox {
     private final Label idade = new Label("");
     private final Label rodape = new Label("");
     private final Label comando = new Label("");
+    private final Label firmware = new Label("--");
+    private final Label firmwareChip = new Label("antiga");
     private IdadeDado idadeDado = new IdadeDado();
     private CategoriaErro ultimaCategoria;
     private LeituraValvula ultimaLeitura;
@@ -103,6 +106,16 @@ final class CardValvula extends VBox {
         grade.addRow(3, rotulo("Modo"), modo);
         grade.addRow(4, rotulo("Erros"), erros);
         grade.addRow(5, rotulo("Nº de série"), campoSerie);
+        firmware.getStyleClass().addAll("card-firmware");
+        firmwareChip.getStyleClass().addAll("chip", "chip-fw-antiga");
+        firmwareChip.setVisible(false);
+        firmwareChip.setManaged(false);
+        firmwareChip.setMinWidth(Region.USE_PREF_SIZE);
+        firmwareChip.setTooltip(new javafx.scene.control.Tooltip("Versão menor que a mais recente vista na rede"));
+        firmware.setMinWidth(Region.USE_PREF_SIZE);
+        HBox linhaFw = new HBox(6, firmware, firmwareChip);
+        linhaFw.setAlignment(Pos.CENTER_LEFT);
+        grade.addRow(6, rotulo("Firmware"), linhaFw);
         javafx.scene.layout.ColumnConstraints c0 = new javafx.scene.layout.ColumnConstraints(96);
         grade.getColumnConstraints().add(c0);
 
@@ -181,7 +194,34 @@ final class CardValvula extends VBox {
         comando.setText("");
         comando.setManaged(false);
         comando.setVisible(false);
+        mostrarFirmware(null);
         marcar("card-aguardando");
+    }
+
+    /**
+     * Mostra a versão de firmware que o mestre informou para esta válvula.
+     * Nulo = ainda não lido (ou desconectado).
+     */
+    void mostrarFirmware(VersoesFirmware versoes) {
+        firmwareChip.setVisible(false);
+        firmwareChip.setManaged(false);
+        if (versoes == null) {
+            firmware.setText("--");
+            return;
+        }
+        if (!versoes.suportado()) {
+            firmware.setText("mestre sem suporte");
+            return;
+        }
+        VersoesFirmware.Valvula v = versoes.valvula(no).orElse(null);
+        if (v == null || !v.conhecido()) {
+            firmware.setText("sem informação");
+            return;
+        }
+        firmware.setText(v.versaoTexto());
+        boolean antiga = versoes.status(v) == VersoesFirmware.Status.DESATUALIZADA;
+        firmwareChip.setVisible(antiga);
+        firmwareChip.setManaged(antiga);
     }
 
     /** Destaca as válvulas que estão no ciclo em andamento. */
