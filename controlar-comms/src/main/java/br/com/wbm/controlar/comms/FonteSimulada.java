@@ -1,0 +1,107 @@
+package br.com.wbm.controlar.comms;
+
+import br.com.wbm.controlar.core.FalhaComunicacao;
+import br.com.wbm.controlar.core.FonteDeDados;
+import br.com.wbm.controlar.core.LeituraValvula;
+import br.com.wbm.controlar.core.ResultadoLeitura;
+import br.com.wbm.controlar.core.Varredura;
+
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+
+/**
+ * Mestre de mentira para desenvolver e demonstrar sem hardware (plano, Etapa 4).
+ * As válvulas andam devagar até o setpoint; algumas têm estados fixos para mostrar cada cor do card:
+ * 4 = erro 3, 7 = sem comunicação (7), 9 = manual local (30), 12 = standby (150).
+ */
+public final class FonteSimulada implements FonteDeDados {
+    private final Random aleatorio;
+    private final double chanceTimeout;
+    private final long atrasoMs;
+    private final Clock relogio;
+    private final int[] posicao = new int[21];
+    private final int[] setpoint = new int[21];
+    private boolean conectado;
+
+    public FonteSimulada() {
+        this(new Random(), 0.03, 40, Clock.systemDefaultZone());
+    }
+
+    public FonteSimulada(Random aleatorio, double chanceTimeout, long atrasoMs, Clock relogio) {
+        this.aleatorio = aleatorio;
+        this.chanceTimeout = chanceTimeout;
+        this.atrasoMs = atrasoMs;
+        this.relogio = relogio;
+        for (int no = 1; no <= 20; no++) {
+            setpoint[no] = 10 * (1 + aleatorio.nextInt(10));
+            posicao[no] = aleatorio.nextInt(101);
+        }
+        setpoint[12] = LeituraValvula.SETPOINT_STANDBY;
+    }
+
+    @Override
+    public void conectar() {
+        conectado = true;
+    }
+
+    @Override
+    public void desconectar() {
+        conectado = false;
+    }
+
+    @Override
+    public boolean conectado() {
+        return conectado;
+    }
+
+    @Override
+    public Varredura lerVarredura(int quantidade) throws FalhaComunicacao {
+        if (!conectado) {
+            throw new FalhaComunicacao(ResultadoLeitura.PORTA_INDISPONIVEL, "Simulador desconectado");
+        }
+        long inicio = System.nanoTime();
+        dormir(atrasoMs);
+        if (aleatorio.nextDouble() < chanceTimeout) {
+            throw new FalhaComunicacao(ResultadoLeitura.TIMEOUT, "Simulador: mestre não respondeu");
+        }
+        if (aleatorio.nextInt(30) == 0) {
+            int no = 1 + aleatorio.nextInt(20);
+            if (setpoint[no] != LeituraValvula.SETPOINT_STANDBY) {
+                setpoint[no] = 10 * aleatorio.nextInt(11);
+            }
+        }
+        List<LeituraValvula> lista = new ArrayList<>(quantidade);
+        for (int no = 1; no <= quantidade; no++) {
+            if (setpoint[no] != LeituraValvula.SETPOINT_STANDBY && posicao[no] != setpoint[no]) {
+                posicao[no] += Integer.signum(setpoint[no] - posicao[no]);
+            }
+            int erro = switch (no) {
+                case 4 -> 3;
+                case 7 -> 7;
+                case 9 -> 30;
+                default -> 0;
+            };
+            int temperatura = 28 + no % 5 + aleatorio.nextInt(2);
+            lista.add(new LeituraValvula(no, setpoint[no], posicao[no], erro, temperatura));
+        }
+        return Varredura.ok(relogio.instant(), (System.nanoTime() - inicio) / 1_000_000, lista);
+    }
+
+    private static void dormir(long ms) {
+        if (ms <= 0) {
+            return;
+        }
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    @Override
+    public String descricao() {
+        return "Simulador (sem hardware)";
+    }
+}

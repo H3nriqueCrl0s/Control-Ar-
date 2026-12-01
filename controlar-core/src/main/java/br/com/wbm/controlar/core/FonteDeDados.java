@@ -1,0 +1,27 @@
+package br.com.wbm.controlar.core;
+
+/**
+ * De onde vêm as leituras: o mestre real (controlar-comms) ou um simulador.
+ * A interface só conhece este contrato, nunca a serial.
+ * Implementações não precisam ser thread-safe: o {@link ServicoLeitura} usa uma thread só.
+ */
+public interface FonteDeDados extends AutoCloseable {
+
+    /** Abre a porta e confere se o mestre responde. */
+    void conectar() throws FalhaComunicacao;
+
+    void desconectar();
+
+    boolean conectado();
+
+    /** Lê as válvulas 1 a {@code quantidade}. */
+    Varredura lerVarredura(int quantidade) throws FalhaComunicacao;
+
+    /** Texto para o relatório e para a barra de estado. */
+    String descricao();
+
+    @Override
+    default void close() {
+        desconectar();
+    }
+}
