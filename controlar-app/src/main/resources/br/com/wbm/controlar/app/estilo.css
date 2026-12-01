@@ -22,6 +22,8 @@
 .menu-item:hover { -fx-background-color: -c-selecao; }
 .menu-item:selected { -fx-background-color: -c-selecao; -fx-border-color: transparent transparent transparent -c-acento; -fx-border-width: 0 0 0 3; -fx-font-weight: bold; }
 .botao-tema { -fx-background-color: -c-painel; -fx-border-color: -c-painel-borda; -fx-border-radius: 6; -fx-background-radius: 6; -fx-text-fill: -c-texto; -fx-cursor: hand; }
+.botao-recolher { -fx-background-color: transparent; -fx-text-fill: -c-texto-2; -fx-font-size: 16px; -fx-padding: 2 8 2 8; -fx-cursor: hand; -fx-background-radius: 6; }
+.botao-recolher:hover { -fx-background-color: -c-selecao; }
 .versao { -fx-text-fill: -c-texto-3; -fx-font-size: 11px; }
 
 /* ---------- Painéis ---------- */

@@ -79,6 +79,9 @@ public final class JanelaPrincipal extends Application {
     private final Label infoResumo = new Label("-");
     private final Label infoUltima = new Label("-");
     private final Button botaoTema = new Button();
+    private final Button recolher = new Button("«");
+    private final Button botaoPaineis = new Button();
+    private boolean menuRecolhido;
     PainelControle controle;
     final LogEventos log = new LogEventos();
     private final Map<Integer, LeituraValvula> anteriores = new HashMap<>();
@@ -213,7 +216,9 @@ public final class JanelaPrincipal extends Application {
         legenda.getStyleClass().add("info-nome");
         Region espacoV = new Region();
         HBox.setHgrow(espacoV, Priority.ALWAYS);
-        HBox topoValvulas = new HBox(10, titulo("Válvulas"), espacoV, legenda);
+        botaoPaineis.getStyleClass().add("botao-tema");
+        botaoPaineis.setMinWidth(Region.USE_PREF_SIZE);
+        HBox topoValvulas = new HBox(10, titulo("Válvulas"), espacoV, legenda, botaoPaineis);
         topoValvulas.setAlignment(Pos.CENTER_LEFT);
         VBox painelValvulas = new VBox(10, topoValvulas, rolagem);
         painelValvulas.getStyleClass().add("painel");
@@ -226,6 +231,14 @@ public final class JanelaPrincipal extends Application {
         HBox.setHgrow(log, Priority.ALWAYS);
         HBox baixo = new HBox(14, controle, log);
         baixo.setMinHeight(Region.USE_PREF_SIZE);
+        baixo.managedProperty().bind(baixo.visibleProperty());
+        botaoPaineis.setOnAction(e -> {
+            baixo.setVisible(!baixo.isVisible());
+            salvarPreferencia(PREF_PAINEIS, !baixo.isVisible());
+            atualizarBotaoPaineis(baixo.isVisible());
+        });
+        baixo.setVisible(!lerPreferencia(PREF_PAINEIS));
+        atualizarBotaoPaineis(baixo.isVisible());
         log.setPrefHeight(290);
 
         infoCiclo.setMaxWidth(Double.MAX_VALUE);
@@ -249,11 +262,12 @@ public final class JanelaPrincipal extends Application {
         nome.getStyleClass().add("logo-nome");
         Label sub = new Label("MONITOR");
         sub.getStyleClass().add("logo-sub");
+        nome.setMinWidth(Region.USE_PREF_SIZE);
         HBox logo = new HBox(8, icone, new VBox(-2, nome, sub));
         logo.setAlignment(Pos.CENTER_LEFT);
         logo.setPadding(new Insets(4, 4, 18, 4));
-        ToggleButton itemGeral = itemMenu("⌂   Visão Geral", visaoGeral);
-        ToggleButton itemConfig = itemMenu("⚙   Configurações", envoltoConfig);
+        ToggleButton itemGeral = itemMenu("⌂", "Visão Geral", visaoGeral);
+        ToggleButton itemConfig = itemMenu("⚙", "Configurações", envoltoConfig);
         itemGeral.setSelected(true);
         mostrarPagina(visaoGeral);
         menu.selectedToggleProperty().addListener((o, a, n) -> {
@@ -272,11 +286,41 @@ public final class JanelaPrincipal extends Application {
         versao.getStyleClass().add("versao");
         Region espacoMenu = new Region();
         VBox.setVgrow(espacoMenu, Priority.ALWAYS);
+        recolher.getStyleClass().add("botao-recolher");
+        recolher.setTooltip(new javafx.scene.control.Tooltip("Ocultar ou mostrar o menu"));
+        Region espacoLogo = new Region();
+        HBox.setHgrow(espacoLogo, Priority.ALWAYS);
+        logo.getChildren().addAll(espacoLogo, recolher);
         VBox lateral = new VBox(6, logo, itemGeral, itemConfig, espacoMenu, botaoTema, versao);
         lateral.getStyleClass().add("lateral");
         lateral.setPadding(new Insets(18, 12, 14, 12));
-        lateral.setPrefWidth(220);
-        lateral.setMinWidth(220);
+        Runnable aplicarMenu = () -> {
+            boolean r = menuRecolhido;
+            lateral.setPrefWidth(r ? 64 : 240);
+            lateral.setMinWidth(r ? 64 : 240);
+            lateral.setMaxWidth(r ? 64 : 240);
+            lateral.setPadding(r ? new Insets(18, 8, 14, 8) : new Insets(18, 12, 14, 12));
+            for (javafx.scene.Node n : List.of(icone, nome, sub, espacoLogo, versao)) {
+                n.setVisible(!r);
+                n.setManaged(!r);
+            }
+            ((javafx.scene.Node) logo.getChildren().get(1)).setVisible(!r);
+            ((javafx.scene.Node) logo.getChildren().get(1)).setManaged(!r);
+            for (ToggleButton b : List.of(itemGeral, itemConfig)) {
+                String[] t = (String[]) b.getUserData();
+                b.setText(r ? t[0] : t[0] + "   " + t[1]);
+                b.setTooltip(r ? new javafx.scene.control.Tooltip(t[1]) : null);
+            }
+            recolher.setText(r ? "»" : "«");
+            atualizarBotaoTema();
+        };
+        recolher.setOnAction(e -> {
+            menuRecolhido = !menuRecolhido;
+            salvarPreferencia(PREF_MENU, menuRecolhido);
+            aplicarMenu.run();
+        });
+        menuRecolhido = lerPreferencia(PREF_MENU);
+        aplicarMenu.run();
 
         // --- Barra de estado ---
         Region espaco = new Region();
@@ -303,8 +347,9 @@ public final class JanelaPrincipal extends Application {
         }
     }
 
-    private ToggleButton itemMenu(String texto, javafx.scene.Node pagina) {
-        ToggleButton b = new ToggleButton(texto);
+    private ToggleButton itemMenu(String icone, String texto, javafx.scene.Node pagina) {
+        ToggleButton b = new ToggleButton(icone + "   " + texto);
+        b.setUserData(new String[]{icone, texto});
         b.getStyleClass().add("menu-item");
         b.setMaxWidth(Double.MAX_VALUE);
         b.setToggleGroup(menu);
@@ -316,9 +361,33 @@ public final class JanelaPrincipal extends Application {
         paginas.getChildren().forEach(n -> n.setVisible(n == pagina));
     }
 
+    private static final String PREF_MENU = "menuRecolhido";
+    private static final String PREF_PAINEIS = "paineisOcultos";
+
+    private static boolean lerPreferencia(String chave) {
+        try {
+            return java.util.prefs.Preferences.userNodeForPackage(JanelaPrincipal.class).getBoolean(chave, false);
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    private static void salvarPreferencia(String chave, boolean valor) {
+        try {
+            java.util.prefs.Preferences.userNodeForPackage(JanelaPrincipal.class).putBoolean(chave, valor);
+        } catch (RuntimeException e) {
+            // Sem onde salvar: vale só nesta sessão.
+        }
+    }
+
+    private void atualizarBotaoPaineis(boolean visiveis) {
+        botaoPaineis.setText(visiveis ? "▾  Ocultar controle e log" : "▴  Mostrar controle e log");
+    }
+
     private void atualizarBotaoTema() {
         Tema outro = Tema.atual().outro();
-        botaoTema.setText((outro == Tema.CLARO ? "☀  " : "☾  ") + "Usar " + outro.nome().toLowerCase());
+        String icone = outro == Tema.CLARO ? "☀" : "☾";
+        botaoTema.setText(menuRecolhido ? icone : icone + "  Usar " + outro.nome().toLowerCase());
     }
 
     private static Label titulo(String texto) {
