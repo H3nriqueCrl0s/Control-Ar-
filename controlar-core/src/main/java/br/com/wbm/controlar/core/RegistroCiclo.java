@@ -35,6 +35,11 @@ public final class RegistroCiclo {
                         Optional<LeituraValvula> leitura) {
     }
 
+    /** Setpoint enviado pelo app durante o ciclo. */
+    public record Comando(Instant horario, int valvula, int valor, boolean sucesso, String detalhe) {
+    }
+
+    private final List<Comando> comandos = new ArrayList<>();
     private final ConfiguracaoCiclo configuracao;
     private final Instant inicio;
     private final List<Varredura> varreduras = new ArrayList<>();
@@ -59,6 +64,18 @@ public final class RegistroCiclo {
         if (fim == null) {
             varreduras.add(v);
         }
+    }
+
+    /** Guarda um setpoint enviado. Ignora os que chegam depois do fim. */
+    public synchronized void registrarComando(Comando c) {
+        if (fim == null) {
+            comandos.add(Objects.requireNonNull(c));
+        }
+    }
+
+    /** Setpoints enviados para uma válvula, em ordem. */
+    public synchronized List<Comando> comandos(int no) {
+        return comandos.stream().filter(c -> c.valvula() == no).toList();
     }
 
     /** Encerra o ciclo; chamadas seguintes não mudam nada. */

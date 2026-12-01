@@ -1,5 +1,6 @@
 package br.com.wbm.controlar.comms;
 
+import br.com.wbm.controlar.core.ComandoSetpoint;
 import br.com.wbm.controlar.core.FalhaComunicacao;
 import br.com.wbm.controlar.core.FonteDeDados;
 import br.com.wbm.controlar.core.LeituraValvula;
@@ -58,6 +59,24 @@ public final class FonteSimulada implements FonteDeDados {
     @Override
     public boolean conectado() {
         return conectado;
+    }
+
+    /** Aceita o setpoint como o mestre real: 1 a 100 e 150 mudam o alvo; 199 e 250 não mudam nada aqui. */
+    @Override
+    public void escreverSetpoint(int valvula, int valor) throws FalhaComunicacao {
+        ComandoSetpoint.validar(valvula, valor);
+        if (!conectado) {
+            throw new FalhaComunicacao(ResultadoLeitura.PORTA_INDISPONIVEL, "Simulador desconectado");
+        }
+        dormir(atrasoMs);
+        if (mestreDesligado) {
+            throw new FalhaComunicacao(ResultadoLeitura.TIMEOUT, "Simulador: mestre desligado, sem resposta");
+        }
+        if (valor <= 100 || valor == LeituraValvula.SETPOINT_STANDBY) {
+            synchronized (this) {
+                setpoint[valvula] = valor;
+            }
+        }
     }
 
     @Override

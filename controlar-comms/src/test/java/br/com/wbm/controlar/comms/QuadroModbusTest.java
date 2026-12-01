@@ -78,4 +78,18 @@ class QuadroModbusTest {
         assertThrows(IllegalArgumentException.class, () -> QuadroModbus.requisicaoLeitura(1, FuncaoLeitura.FC03, 0, 126));
         assertThrows(IllegalArgumentException.class, () -> QuadroModbus.requisicaoLeitura(1, FuncaoLeitura.FC03, -1, 1));
     }
+
+    @Test
+    void montaEscritaDeUmRegistrador() {
+        // Exemplo clássico: ID 1, função 06, endereço 1, valor 3 -> CRC 98 0B.
+        assertArrayEquals(new byte[]{1, 6, 0, 1, 0, 3, (byte) 0x98, 0x0B}, QuadroModbus.requisicaoEscrita(1, 1, 3));
+    }
+
+    @Test
+    void confereEcoDaEscrita() throws FalhaComunicacao {
+        byte[] q = QuadroModbus.requisicaoEscrita(101, 11, 50);
+        QuadroModbus.conferirEcoEscrita(q.clone(), 8, q);
+        byte[] outro = QuadroModbus.requisicaoEscrita(101, 11, 51);
+        assertThrows(FalhaComunicacao.class, () -> QuadroModbus.conferirEcoEscrita(outro, 8, q));
+    }
 }

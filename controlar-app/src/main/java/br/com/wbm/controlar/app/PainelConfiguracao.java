@@ -68,7 +68,7 @@ final class PainelConfiguracao extends ScrollPane {
         serial.addRow(l++, rotulo("Tentativas"), tentativas, dica("Quantas vezes repetir um pedido sem resposta."));
         serial.addRow(l++, rotulo("Intervalo (ms)"), intervalo, dica("Pausa entre uma varredura e a próxima."));
         serial.addRow(l, rotulo("Função de leitura"), funcao,
-                dica("A documentação do mestre cita a 03. Se ele recusar, teste a 04."));
+                dica("Padrão 04: confirmado no mestre real. A 03 devolve os setpoints (4xxxx)."));
 
         falhas.setShowTickLabels(true);
         falhas.setShowTickMarks(true);

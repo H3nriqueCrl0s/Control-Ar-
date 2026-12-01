@@ -1,0 +1,62 @@
+name: Build e instalador
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  testes:
+    name: Testes (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: Compilar e testar
+        run: mvn -B clean verify
+
+  instalador-windows:
+    name: Instalador Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      # O jpackage usa o WiX Toolset para montar o .msi.
+      - name: Instalar WiX Toolset
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          wix extension add --global WixToolset.Util.wixext/5.0.2
+          wix extension add --global WixToolset.UI.wixext/5.0.2
+          wix --version
+
+      - name: Gerar instalador .msi (roda os testes)
+        shell: pwsh
+        run: ./instalador/gerar-instalador.ps1 -Tipo msi
+
+      - name: Gerar versão portátil .zip
+        shell: pwsh
+        run: ./instalador/gerar-instalador.ps1 -Tipo app-image -PularBuild
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ControlAR-Monitor-Windows
+          path: |
+            instalador/build/saida/*.msi
+            instalador/build/saida/*.zip
+          if-no-files-found: error
+          retention-days: 30

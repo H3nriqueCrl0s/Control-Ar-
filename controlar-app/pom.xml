@@ -38,9 +38,29 @@
             <manifest>
               <mainClass>br.com.wbm.controlar.app.Principal</mainClass>
               <addDefaultImplementationEntries>true</addDefaultImplementationEntries>
+              <!-- Class-Path com os jars ao lado (pasta do instalador) -->
+              <addClasspath>true</addClasspath>
             </manifest>
           </archive>
         </configuration>
+      </plugin>
+      <plugin>
+        <!-- Junta as dependências em target/lib para o jpackage (instalador/gerar-instalador.ps1) -->
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-dependency-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>copiar-dependencias</id>
+            <phase>package</phase>
+            <goals>
+              <goal>copy-dependencies</goal>
+            </goals>
+            <configuration>
+              <includeScope>runtime</includeScope>
+              <outputDirectory>${project.build.directory}/lib</outputDirectory>
+            </configuration>
+          </execution>
+        </executions>
       </plugin>
       <plugin>
         <groupId>org.openjfx</groupId>

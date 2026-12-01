@@ -1,5 +1,6 @@
 package br.com.wbm.controlar.comms;
 
+import br.com.wbm.controlar.core.ComandoSetpoint;
 import br.com.wbm.controlar.core.ConfiguracaoSerial;
 import br.com.wbm.controlar.core.DecodificadorRegistradores;
 import br.com.wbm.controlar.core.FalhaComunicacao;
@@ -91,6 +92,15 @@ public final class FonteModbusRtu implements FonteDeDados {
         List<LeituraValvula> leituras =
                 DecodificadorRegistradores.decodificar(mapa, quantidade, erros, posicoes, temperaturas, setpoints);
         return Varredura.ok(relogio.instant(), ms, leituras);
+    }
+
+    @Override
+    public void escreverSetpoint(int valvula, int valor) throws FalhaComunicacao {
+        ComandoSetpoint.validar(valvula, valor);
+        if (cliente == null) {
+            throw new FalhaComunicacao(ResultadoLeitura.PORTA_INDISPONIVEL, "Não conectado");
+        }
+        cliente.escrever(ComandoSetpoint.endereco(valvula), valor);
     }
 
     private int[] bloco(int registradorBase, int quantidade) throws FalhaComunicacao {
