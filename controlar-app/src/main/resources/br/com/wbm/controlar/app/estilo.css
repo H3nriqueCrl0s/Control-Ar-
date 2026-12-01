@@ -78,6 +78,16 @@
 .chip-manual { -fx-background-color: -c-manual; -fx-text-fill: white; }
 .chip-sim { -fx-background-color: -c-sim; -fx-text-fill: white; }
 .chip-nenhum { -fx-background-color: transparent; -fx-text-fill: -c-texto-3; }
+.chip-fw-antiga { -fx-background-color: -c-manual; -fx-text-fill: white; -fx-font-size: 10px; -fx-padding: 1 6 1 6; }
+.card-firmware { -fx-font-size: 12px; -fx-text-fill: -c-texto-2; }
+
+/* ---------- Tela Firmware ---------- */
+.fw-resumo-numero { -fx-font-size: 26px; -fx-font-weight: bold; }
+.fw-resumo-rotulo { -fx-text-fill: -c-texto-2; -fx-font-size: 12px; }
+.fw-ok { -fx-text-fill: -c-ok; -fx-font-weight: bold; }
+.fw-antiga { -fx-text-fill: -c-manual; -fx-font-weight: bold; }
+.fw-sem { -fx-text-fill: -c-texto-3; }
+.fw-aviso { -fx-background-color: -c-manual-fundo; -fx-border-color: -c-manual-borda; -fx-border-radius: 8; -fx-background-radius: 8; -fx-padding: 8 12 8 12; }
 
 .card-ok { -fx-background-color: -c-ok-fundo; -fx-border-color: -c-ok-borda; }
 .card-ok .card-erro-texto { -fx-text-fill: -c-ok; }

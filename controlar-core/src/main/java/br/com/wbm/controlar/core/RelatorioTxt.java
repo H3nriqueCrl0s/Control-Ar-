@@ -53,6 +53,8 @@ public final class RelatorioTxt {
         campo(t, "Duracao planejada", ciclo.configuracao().duracao().map(RelatorioTxt::duracao).orElse("ate o operador encerrar"));
         campo(t, "Serial", ctx.configuracaoSerial());
         campo(t, "Mapa registradores", ctx.versaoMapa());
+        campo(t, "Firmware mestre", firmwareMestre(ciclo));
+        campo(t, "Firmware valvula", firmwareValvula(ciclo, no));
         campo(t, "Situacao", pendencias.isEmpty() ? "COMPLETO" : "INCOMPLETO (" + String.join("; ", pendencias) + ")");
         t.append('\n');
         t.append(String.format(Locale.ROOT, "%-10s %-8s %8s %7s %4s %7s %8s %s\n",
@@ -92,6 +94,46 @@ public final class RelatorioTxt {
             }
         }
         return t.toString();
+    }
+
+    static String firmwareMestre(RegistroCiclo ciclo) {
+        VersoesFirmware f = ciclo.firmwareFinal().orElse(null);
+        if (f == null) {
+            return "nao lido";
+        }
+        if (!f.suportado()) {
+            return "nao informado pelo mestre";
+        }
+        return f.versaoMestre() <= 0 ? "desconhecida" : f.versaoMestreTexto();
+    }
+
+    /** "26.11.29.03 (ATUALIZADA)" ou, se mudou no ciclo, "26.10.15.01 -> 26.11.29.03 (ATUALIZADA)". */
+    static String firmwareValvula(RegistroCiclo ciclo, int no) {
+        VersoesFirmware f = ciclo.firmwareFinal().orElse(null);
+        if (f == null) {
+            return "nao lido";
+        }
+        if (!f.suportado()) {
+            return "nao informado pelo mestre";
+        }
+        VersoesFirmware.Valvula v = f.valvula(no).orElse(null);
+        if (v == null || !v.conhecido()) {
+            return "sem informacao";
+        }
+        String texto = v.versaoTexto();
+        VersoesFirmware i = ciclo.firmwareInicial().orElse(null);
+        if (i != null && i.suportado()) {
+            VersoesFirmware.Valvula vi = i.valvula(no).orElse(null);
+            if (vi != null && vi.conhecido() && vi.build() != v.build()) {
+                texto = vi.versaoTexto() + " -> " + texto;
+            }
+        }
+        String status = switch (f.status(v)) {
+            case ATUALIZADA -> "ATUALIZADA";
+            case DESATUALIZADA -> "DESATUALIZADA, mais recente " + VersoesFirmware.formatarBuild(f.buildMaisRecente());
+            case SEM_INFORMACAO -> "SEM INFORMACAO";
+        };
+        return texto + " (" + status + ")";
     }
 
     private static void campo(StringBuilder t, String nome, String valor) {
