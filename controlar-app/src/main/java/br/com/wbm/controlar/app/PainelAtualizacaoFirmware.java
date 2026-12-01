@@ -6,6 +6,7 @@ import br.com.wbm.controlar.comms.RedeWifi;
 import br.com.wbm.controlar.comms.RedeWifiSimulada;
 import br.com.wbm.controlar.core.ArquivoFirmware;
 import br.com.wbm.controlar.core.HistoricoFirmware;
+import br.com.wbm.controlar.core.InfoValvulaWifi;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.application.Platform;
@@ -56,6 +57,8 @@ final class PainelAtualizacaoFirmware extends VBox {
     private final IntPredicate valvulaOnline;
     private final RedeWifi wifi;
     private final AtualizadorValvula atualizador;
+    private final java.util.function.Consumer<InfoValvulaWifi> aoLerCiclos;
+    final Button lerCiclos = new Button("Ler ciclos da válvula");
 
     final ComboBox<Integer> valvula = new ComboBox<>();
     final PasswordField senha = new PasswordField();
@@ -71,13 +74,15 @@ final class PainelAtualizacaoFirmware extends VBox {
     private final Label etapa = new Label("Escolha o arquivo e a válvula.");
     private final ProgressBar barra = new ProgressBar(0);
     private final VBox historico = new VBox(4);
-    private final Label historicoVazio = new Label("Nenhuma atualização feita nesta sessão.");
+    private final Label historicoVazio = new Label("Nada feito nesta sessão.");
     private ArquivoFirmware arquivo;
     private boolean ocupado;
     private File ultimaPastaBin;
 
     PainelAtualizacaoFirmware(Supplier<Window> janela, LogEventos log, Supplier<Path> pasta,
-                              BooleanSupplier conectadoAoMestre, IntPredicate valvulaOnline, boolean simulado) {
+                              BooleanSupplier conectadoAoMestre, IntPredicate valvulaOnline, boolean simulado,
+                              java.util.function.Consumer<InfoValvulaWifi> aoLerCiclos) {
+        this.aoLerCiclos = aoLerCiclos;
         this.janela = janela;
         this.log = log;
         this.pasta = pasta;
@@ -118,7 +123,10 @@ final class PainelAtualizacaoFirmware extends VBox {
         GridPane g = new GridPane();
         g.setHgap(10);
         g.setVgap(8);
-        g.addRow(0, rotulo("Válvula"), valvula, procurar, redeStatus);
+        lerCiclos.setOnAction(e -> lerCiclos());
+        lerCiclos.setTooltip(new javafx.scene.control.Tooltip(
+                "Entra na rede da válvula, lê o contador de ciclos e a versão e mostra no card. Não muda nada na válvula."));
+        g.addRow(0, rotulo("Válvula"), valvula, new HBox(8, procurar, lerCiclos), redeStatus);
         g.addRow(1, rotulo("Senha da rede"), senha);
         GridPane.setColumnSpan(senha, 1);
         Label dicaSenha = new Label("Senha padrão do modo setup da válvula. Só mude se o firmware usar outra.");
@@ -143,7 +151,7 @@ final class PainelAtualizacaoFirmware extends VBox {
         VBox passo3 = passo("3", "Enviar", linhaEnvio, barra, etapa);
 
         // Histórico
-        Label tituloHist = new Label("Atualizações desta sessão");
+        Label tituloHist = new Label("Atualizações e leituras desta sessão");
         tituloHist.getStyleClass().add("config-titulo");
         historicoVazio.getStyleClass().add("config-dica");
         historico.getChildren().add(historicoVazio);
@@ -366,12 +374,81 @@ final class PainelAtualizacaoFirmware extends VBox {
         t.play();
     }
 
+    private void lerCiclos() {
+        if (ocupado) {
+            return;
+        }
+        int no = valvula.getValue();
+        String senhaRede = senha.getText();
+        ocupado = true;
+        atualizarBotoes();
+        barra.setProgress(ProgressBar.INDETERMINATE_PROGRESS);
+        etapa.getStyleClass().removeAll("texto-ok", "texto-erro", "texto-alerta");
+        AtualizadorValvula.Ouvinte ouvinte = new AtualizadorValvula.Ouvinte() {
+            @Override
+            public void etapa(String t) {
+                Platform.runLater(() -> etapa.setText(t));
+            }
+
+            @Override
+            public void progresso(double f) {
+            }
+        };
+        Thread.ofVirtual().start(() -> {
+            InfoValvulaWifi info = null;
+            String falha = null;
+            try {
+                info = atualizador.lerInfo(no, senhaRede, ouvinte);
+            } catch (IOException e) {
+                falha = e.getMessage();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                falha = "Interrompido.";
+            }
+            InfoValvulaWifi fi = info;
+            String ff = falha;
+            Platform.runLater(() -> {
+                ocupado = false;
+                atualizarBotoes();
+                mostrarRedeAtual();
+                barra.setProgress(fi == null ? 0 : 1);
+                historico.getChildren().remove(historicoVazio);
+                String quando = HORA.format(LocalDateTime.now());
+                Label item;
+                if (fi != null) {
+                    String txt = String.format(java.util.Locale.forLanguageTag("pt-BR"), "%,d", fi.ciclos());
+                    etapa.setText("✓ Válvula " + no + ": " + txt + " ciclos"
+                            + (fi.versao().isBlank() ? "" : ", firmware " + fi.versao()) + ".");
+                    etapa.getStyleClass().add("texto-ok");
+                    log.registrar(no, "Ciclos lidos da válvula", txt, LogEventos.Tipo.OK);
+                    aoLerCiclos.accept(fi);
+                    item = new Label(quando + "   Válvula " + String.format("%02d", no) + "   ciclos lidos: " + txt);
+                    item.getStyleClass().add("texto-ok");
+                } else {
+                    etapa.setText("✗ " + ff);
+                    etapa.getStyleClass().add("texto-erro");
+                    log.registrar(no, "Falha ao ler ciclos: " + ff, null, LogEventos.Tipo.ERRO);
+                    item = new Label(quando + "   Válvula " + String.format("%02d", no) + "   leitura de ciclos FALHOU: " + ff);
+                    item.getStyleClass().add("texto-erro");
+                }
+                item.setWrapText(true);
+                historico.getChildren().addFirst(item);
+            });
+        });
+    }
+
+    /** Usado pela pré-visualização. */
+    void lerCiclosAgora() {
+        lerCiclos();
+    }
+
     private void atualizarBotoes() {
         boolean pronto = arquivo != null && arquivo.valido() && valvula.getValue() != null;
         atualizar.setDisable(ocupado || !pronto);
         cancelar.setDisable(!ocupado);
         escolher.setDisable(ocupado);
         procurar.setDisable(ocupado);
+        lerCiclos.setDisable(ocupado || valvula.getValue() == null);
         valvula.setDisable(ocupado);
         senha.setDisable(ocupado);
     }

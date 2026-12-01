@@ -105,6 +105,8 @@ public final class JanelaPrincipal extends Application {
     private MapaRegistradores mapa;
     private ServicoLeitura servico;
     PainelAtualizacaoFirmware firmware;
+    /** Ciclos lidos de cada válvula pelo Wi-Fi; guardados entre aberturas do app. */
+    private final Map<Integer, br.com.wbm.controlar.core.InfoValvulaWifi> ciclosLidos = carregarCiclos();
     private FonteSimulada simulador;
     private String detalheConexao = "";
     private ConfiguracaoSerial cfgAtual;
@@ -196,6 +198,7 @@ public final class JanelaPrincipal extends Application {
                 {"Firmware", infoFirmware}}) {
             Label nome = new Label((String) par[0]);
             nome.getStyleClass().add("info-nome");
+            nome.setMinWidth(Region.USE_PREF_SIZE);
             ((Label) par[1]).getStyleClass().add("info-valor");
             info.addRow(li++, nome, (Label) par[1]);
         }
@@ -274,7 +277,7 @@ public final class JanelaPrincipal extends Application {
                     return l != null && br.com.wbm.controlar.core.CodigosErro.classificar(l.erro())
                             != br.com.wbm.controlar.core.CategoriaErro.SEM_COMUNICACAO;
                 },
-                Boolean.getBoolean("controlar.firmware.simulado"));
+                Boolean.getBoolean("controlar.firmware.simulado"), this::registrarCiclos);
         firmware.definirQuantidade(quantidade.getValue());
         VBox conteudoFw = new VBox(14, paginaFw, firmware);
         conteudoFw.setPadding(new Insets(16));
@@ -392,6 +395,32 @@ public final class JanelaPrincipal extends Application {
     private static final String PREF_MENU = "menuRecolhido";
     private static final String PREF_PAINEIS = "paineisOcultos";
 
+    private static Map<Integer, br.com.wbm.controlar.core.InfoValvulaWifi> carregarCiclos() {
+        Map<Integer, br.com.wbm.controlar.core.InfoValvulaWifi> m = new HashMap<>();
+        try {
+            java.util.prefs.Preferences p = java.util.prefs.Preferences.userNodeForPackage(JanelaPrincipal.class).node("ciclos");
+            for (int no = 1; no <= 30; no++) {
+                int este = no;
+                br.com.wbm.controlar.core.InfoValvulaWifi.carregar(no, p.get("v" + no, null)).ifPresent(i -> m.put(este, i));
+            }
+        } catch (RuntimeException e) {
+            // sem onde ler: começa vazio
+        }
+        return m;
+    }
+
+    /** Guarda os ciclos lidos de uma válvula e mostra no card. */
+    void registrarCiclos(br.com.wbm.controlar.core.InfoValvulaWifi info) {
+        ciclosLidos.put(info.valvula(), info);
+        try {
+            java.util.prefs.Preferences.userNodeForPackage(JanelaPrincipal.class).node("ciclos")
+                    .put("v" + info.valvula(), info.gravar());
+        } catch (RuntimeException e) {
+            // vale só nesta sessão
+        }
+        cards.stream().filter(c -> c.no() == info.valvula()).forEach(c -> c.mostrarCiclos(info));
+    }
+
     private static boolean lerPreferencia(String chave) {
         try {
             return java.util.prefs.Preferences.userNodeForPackage(JanelaPrincipal.class).getBoolean(chave, false);
@@ -470,7 +499,9 @@ public final class JanelaPrincipal extends Application {
         cards.clear();
         for (int no = 1; no <= n; no++) {
             int este = no;
-            cards.add(new CardValvula(no, series.get(no), s -> series.put(este, s), c -> selecionar(c.no())));
+            CardValvula card = new CardValvula(no, series.get(no), s -> series.put(este, s), c -> selecionar(c.no()));
+            card.mostrarCiclos(ciclosLidos.get(no));
+            cards.add(card);
         }
         grade.getChildren().setAll(cards);
         cards.forEach(c -> c.mostrarFirmware(versoesAtuais));

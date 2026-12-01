@@ -1,6 +1,7 @@
 package br.com.wbm.controlar.comms;
 
 import br.com.wbm.controlar.core.ArquivoFirmware;
+import br.com.wbm.controlar.core.InfoValvulaWifi;
 
 import java.io.IOException;
 import java.net.URI;
@@ -35,6 +36,9 @@ public final class AtualizadorValvula {
             return "";
         }
 
+        /** Lê ciclos e versão do relatório da válvula. */
+        Optional<InfoValvulaWifi> lerInfo(int valvula, Duration limite) throws IOException;
+
         EnvioFirmware.Resultado enviar(URI base, ArquivoFirmware arquivo, Ouvinte ouvinte, AtomicBoolean cancelado)
                 throws IOException;
     }
@@ -53,6 +57,11 @@ public final class AtualizadorValvula {
         @Override
         public String falhas() {
             return EnvioFirmware.ultimasFalhas();
+        }
+
+        @Override
+        public Optional<InfoValvulaWifi> lerInfo(int valvula, Duration limite) throws IOException {
+            return LeitorRelatorioValvula.ler(valvula, EnvioFirmware.ENDERECOS, LeitorRelatorioValvula.PORTA, limite);
         }
 
         @Override
@@ -86,11 +95,74 @@ public final class AtualizadorValvula {
         return wifi.redesVisiveis().contains(ssid(valvula));
     }
 
+    /** Ação feita com o PC já na rede da válvula e com IP; recebe o IP do PC. */
+    private interface NaRede<T> {
+        T executar(String ipDoPc) throws IOException, InterruptedException;
+    }
+
     public EnvioFirmware.Resultado atualizar(int valvula, ArquivoFirmware arquivo, String senha, Ouvinte o)
             throws IOException, InterruptedException {
         if (!arquivo.valido()) {
             throw new IOException(arquivo.problemas().getFirst());
         }
+        return naRedeDaValvula(valvula, senha, o, ip -> {
+            String ssid = ssid(valvula);
+            o.etapa("Procurando a página de atualização da válvula (PC com IP " + ip + ")…");
+            Optional<URI> base = Optional.empty();
+            Instant limitePagina = Instant.now().plus(esperaRede.multipliedBy(2));
+            while (base.isEmpty()) {
+                parouSeCancelado();
+                base = envio.localizar(Duration.ofSeconds(4));
+                if (base.isEmpty()) {
+                    if (Instant.now().isAfter(limitePagina)) {
+                        String f = envio.falhas();
+                        throw new IOException("O PC entrou na rede " + ssid + " (IP " + ip
+                                + "), mas a página de atualização não respondeu"
+                                + (f.isBlank() ? "." : " (" + f + ")."));
+                    }
+                    Thread.sleep(1000);
+                }
+            }
+            o.etapa("Enviando " + arquivo.nome() + "…");
+            EnvioFirmware.Resultado r = envio.enviar(base.get(), arquivo, o, cancelado);
+            o.etapa(r.mensagem());
+            return r;
+        });
+    }
+
+    /** Lê da válvula em modo setup o contador de ciclos e a versão do firmware. */
+    public InfoValvulaWifi lerInfo(int valvula, String senha, Ouvinte o) throws IOException, InterruptedException {
+        return naRedeDaValvula(valvula, senha, o, ip -> {
+            o.etapa("Lendo os ciclos da válvula " + valvula + " (PC com IP " + ip + ")…");
+            Instant limite = Instant.now().plus(esperaRede.multipliedBy(2));
+            String ultimoErro = "";
+            while (true) {
+                parouSeCancelado();
+                try {
+                    Optional<InfoValvulaWifi> info = envio.lerInfo(valvula, Duration.ofSeconds(4));
+                    if (info.isPresent()) {
+                        o.progresso(1.0);
+                        return info.get();
+                    }
+                    ultimoErro = "o relatório da válvula não tem a linha CICLOS TOTAIS";
+                } catch (IOException e) {
+                    ultimoErro = e.getMessage();
+                }
+                if (Instant.now().isAfter(limite)) {
+                    throw new IOException("O PC entrou na rede " + ssid(valvula) + " (IP " + ip
+                            + "), mas não consegui ler os ciclos: " + ultimoErro);
+                }
+                Thread.sleep(1000);
+            }
+        });
+    }
+
+    /**
+     * Acha a rede VALVULA_n, entra nela, espera o IP, roda a ação e devolve o PC para a rede de antes
+     * (mesmo se der erro).
+     */
+    private <T> T naRedeDaValvula(int valvula, String senha, Ouvinte o, NaRede<T> acao)
+            throws IOException, InterruptedException {
         cancelado.set(false);
         String ssid = ssid(valvula);
         Optional<String> anterior = wifi.redeAtual().filter(r -> !r.equals(ssid));
@@ -125,28 +197,7 @@ public final class AtualizadorValvula {
                 Thread.sleep(1000);
                 ip = envio.ipDoPc();
             }
-
-            o.etapa("Procurando a página de atualização da válvula (PC com IP " + ip.get() + ")…");
-            Optional<URI> base = Optional.empty();
-            Instant limitePagina = Instant.now().plus(esperaRede.multipliedBy(2));
-            while (base.isEmpty()) {
-                parouSeCancelado();
-                base = envio.localizar(Duration.ofSeconds(4));
-                if (base.isEmpty()) {
-                    if (Instant.now().isAfter(limitePagina)) {
-                        String f = envio.falhas();
-                        throw new IOException("O PC entrou na rede " + ssid + " (IP " + ip.get()
-                                + "), mas a página de atualização não respondeu"
-                                + (f.isBlank() ? "." : " (" + f + ")."));
-                    }
-                    Thread.sleep(1000);
-                }
-            }
-
-            o.etapa("Enviando " + arquivo.nome() + "…");
-            EnvioFirmware.Resultado r = envio.enviar(base.get(), arquivo, o, cancelado);
-            o.etapa(r.mensagem());
-            return r;
+            return acao.executar(ip.get());
         } finally {
             if (entrou || wifi.redeAtual().filter(ssid::equals).isPresent()) {
                 o.etapa(anterior.map(a -> "Voltando para a rede " + a + "…").orElse("Saindo da rede da válvula…"));
@@ -190,6 +241,11 @@ public final class AtualizadorValvula {
                     o.progresso(i / 50.0);
                 }
                 return new EnvioFirmware.Resultado(true, "A válvula gravou o firmware e está reiniciando (simulado).");
+            }
+
+            @Override
+            public Optional<InfoValvulaWifi> lerInfo(int valvula, Duration limite) {
+                return Optional.of(new InfoValvulaWifi(valvula, 1000L + valvula * 137L, "V4.3 (simulada)", Instant.now()));
             }
         };
     }

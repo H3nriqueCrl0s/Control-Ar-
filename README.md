@@ -106,6 +106,11 @@ O menu **⬆ Firmware** envia um `.bin` para uma válvula pelo Wi-Fi dela, do me
 4. Se o app estiver conectado ao mestre, ele espera a válvula voltar a aparecer no card (até 3 min).
 
 Cada tentativa vai para o log de eventos e para `atualizacoes_firmware.txt` na pasta dos relatórios.
+
+**Ler ciclos da válvula** (mesma tela): com a válvula em modo setup, o app entra na rede `VALVULA_<n>`,
+baixa o relatório `/?acao=baixar_logs` (porta 80) e tira dele `CICLOS TOTAIS` e `VERSAO FIRMWARE`. O card
+mostra os ciclos com a data da leitura e, quando o mestre não informa a versão, a versão lida da válvula.
+Os valores ficam guardados entre aberturas do app. Esses dados não passam pelo LoRa nem pelo mestre.
 Fora do Windows (ou com `-Dcontrolar.firmware.simulado=true`) o Wi-Fi e o envio são simulados.
 
 ## Instalador Windows

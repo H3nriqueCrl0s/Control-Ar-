@@ -8,6 +8,7 @@ import br.com.wbm.controlar.core.LeituraValvula;
 import br.com.wbm.controlar.core.NumeroSerie;
 import br.com.wbm.controlar.core.ResultadoLeitura;
 import br.com.wbm.controlar.core.Varredura;
+import br.com.wbm.controlar.core.InfoValvulaWifi;
 import br.com.wbm.controlar.core.VersoesFirmware;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -50,6 +51,10 @@ final class CardValvula extends VBox {
     private final Label comando = new Label("");
     private final Label firmware = new Label("--");
     private final Label firmwareChip = new Label("antiga");
+    private final Label ciclos = new Label("--");
+    private final Label ciclosData = new Label("");
+    private InfoValvulaWifi infoWifi;
+    private VersoesFirmware versoesMestre;
     private IdadeDado idadeDado = new IdadeDado();
     private CategoriaErro ultimaCategoria;
     private LeituraValvula ultimaLeitura;
@@ -116,6 +121,14 @@ final class CardValvula extends VBox {
         HBox linhaFw = new HBox(6, firmware, firmwareChip);
         linhaFw.setAlignment(Pos.CENTER_LEFT);
         grade.addRow(6, rotulo("Firmware"), linhaFw);
+        ciclos.getStyleClass().add("card-firmware");
+        ciclos.setMinWidth(Region.USE_PREF_SIZE);
+        ciclosData.getStyleClass().add("card-rodape");
+        ciclos.setTooltip(new javafx.scene.control.Tooltip(
+                "Ciclos contados pela própria válvula. Leia na tela Firmware com a válvula em modo setup."));
+        HBox linhaCiclos = new HBox(6, ciclos, ciclosData);
+        linhaCiclos.setAlignment(Pos.BASELINE_LEFT);
+        grade.addRow(7, rotulo("Ciclos"), linhaCiclos);
         javafx.scene.layout.ColumnConstraints c0 = new javafx.scene.layout.ColumnConstraints(96);
         grade.getColumnConstraints().add(c0);
 
@@ -203,8 +216,15 @@ final class CardValvula extends VBox {
      * Nulo = ainda não lido (ou desconectado).
      */
     void mostrarFirmware(VersoesFirmware versoes) {
+        versoesMestre = versoes;
         firmwareChip.setVisible(false);
         firmwareChip.setManaged(false);
+        boolean temDoMestre = versoes != null && versoes.suportado();
+        if (!temDoMestre && infoWifi != null && !infoWifi.versao().isBlank()) {
+            // O mestre não informa versões: mostra a que o app leu da própria válvula.
+            firmware.setText(versaoDaValvula());
+            return;
+        }
         if (versoes == null) {
             firmware.setText("--");
             return;
@@ -215,13 +235,34 @@ final class CardValvula extends VBox {
         }
         VersoesFirmware.Valvula v = versoes.valvula(no).orElse(null);
         if (v == null || !v.conhecido()) {
-            firmware.setText("sem informação");
+            firmware.setText(infoWifi != null && !infoWifi.versao().isBlank() ? versaoDaValvula() : "sem informação");
             return;
         }
         firmware.setText(v.versaoTexto());
         boolean antiga = versoes.status(v) == VersoesFirmware.Status.DESATUALIZADA;
         firmwareChip.setVisible(antiga);
         firmwareChip.setManaged(antiga);
+    }
+
+    private String versaoDaValvula() {
+        String v = infoWifi.versao();
+        int build = v.indexOf(" (");
+        firmware.setTooltip(new javafx.scene.control.Tooltip("Lida da própria válvula pelo Wi-Fi: " + v));
+        return (build > 0 ? v.substring(0, build) : v) + " (da válvula)";
+    }
+
+    /** Ciclos que o app leu da própria válvula pelo Wi-Fi (nulo = nunca lido). */
+    void mostrarCiclos(InfoValvulaWifi info) {
+        infoWifi = info;
+        if (info == null) {
+            ciclos.setText("não lido");
+            ciclosData.setText("");
+        } else {
+            ciclos.setText(String.format(java.util.Locale.forLanguageTag("pt-BR"), "%,d", info.ciclos()));
+            ciclosData.setText("lido " + java.time.format.DateTimeFormatter.ofPattern("dd/MM HH:mm")
+                    .format(info.lidoEm().atZone(java.time.ZoneId.systemDefault())));
+        }
+        mostrarFirmware(versoesMestre);
     }
 
     /** Destaca as válvulas que estão no ciclo em andamento. */

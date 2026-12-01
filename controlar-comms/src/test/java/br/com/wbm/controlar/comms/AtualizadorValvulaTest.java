@@ -33,6 +33,9 @@ class AtualizadorValvulaTest {
     static class EnvioFalso implements AtualizadorValvula.Envio {
         boolean pagina = true;
         IOException falha;
+        public Optional<br.com.wbm.controlar.core.InfoValvulaWifi> lerInfo(int valvula, Duration limite) {
+            return Optional.of(new br.com.wbm.controlar.core.InfoValvulaWifi(valvula, 4321, "V4.3", java.time.Instant.now()));
+        }
         public Optional<URI> localizar(Duration limite) { return pagina ? Optional.of(URI.create("http://x")) : Optional.empty(); }
         public EnvioFirmware.Resultado enviar(URI base, ArquivoFirmware a, AtualizadorValvula.Ouvinte o, AtomicBoolean c) throws IOException {
             if (falha != null) throw falha;
@@ -102,6 +105,15 @@ class AtualizadorValvulaTest {
         IOException ex = assertThrows(IOException.class, () -> a.atualizar(3, arquivo(dir), "s", MUDO));
         assertTrue(ex.getMessage().contains("não recebeu IP"));
         assertEquals("Fabrica", w.atual);
+    }
+
+    @Test
+    void leCiclosEVoltaParaARede() throws Exception {
+        WifiFalso w = new WifiFalso();
+        var info = new AtualizadorValvula(w, new EnvioFalso(), Duration.ofSeconds(1)).lerInfo(3, "s", MUDO);
+        assertEquals(4321, info.ciclos());
+        assertEquals("Fabrica", w.atual);
+        assertEquals(List.of("conectar VALVULA_3 s", "voltar Fabrica", "esquecer VALVULA_3"), w.acoes);
     }
 
     @Test
