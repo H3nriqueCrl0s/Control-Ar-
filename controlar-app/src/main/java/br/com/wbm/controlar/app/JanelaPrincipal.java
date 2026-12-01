@@ -3,6 +3,7 @@ package br.com.wbm.controlar.app;
 import br.com.wbm.controlar.comms.FonteModbusRtu;
 import br.com.wbm.controlar.comms.FonteSimulada;
 import br.com.wbm.controlar.comms.PortasSeriais;
+import br.com.wbm.controlar.core.CategoriaErro;
 import br.com.wbm.controlar.core.ConfiguracaoSerial;
 import br.com.wbm.controlar.core.EstadoConexao;
 import br.com.wbm.controlar.core.FonteDeDados;
@@ -20,7 +21,10 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Spinner;
+import javafx.scene.control.Tab;
+import javafx.scene.control.TabPane;
 import javafx.scene.control.TextField;
+import javafx.scene.control.TextFormatter;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
@@ -31,52 +35,66 @@ import javafx.stage.Stage;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
- * Home do ControlAR Monitor: barra de conexão, cards das válvulas e barra de estado.
- * Versão inicial da Etapa 3; a Etapa 4 acrescenta configuração avançada e o diálogo de ciclo.
+ * Janela do ControlAR Monitor: barra de conexão, abas Home e Configuração avançada, barra de estado.
+ * Toda leitura roda no {@link ServicoLeitura}; aqui só se atualiza a tela (thread do JavaFX).
  */
 public final class JanelaPrincipal extends Application {
     static final String SIMULADOR = "Simulador (sem hardware)";
 
-    private final ComboBox<String> porta = new ComboBox<>();
-    private final ComboBox<Integer> baud = new ComboBox<>();
-    private final TextField deviceId = new TextField("201");
-    private final Spinner<Integer> quantidade = new Spinner<>(1, 20, 20);
-    private final Button conectar = new Button("Conectar");
+    final ComboBox<String> porta = new ComboBox<>();
+    final ComboBox<Integer> baud = new ComboBox<>();
+    final TextField deviceId = new TextField("201");
+    final Spinner<Integer> quantidade = new Spinner<>(1, 20, 20);
+    final Button conectar = new Button("Conectar");
+    final TabPane abas = new TabPane();
+    private final Button atualizarPortas = new Button("↻");
     private final Label estado = new Label(EstadoConexao.DESCONECTADO.rotulo());
+    private final Label resumo = new Label("");
     private final Label ultima = new Label("");
     private final FlowPane grade = new FlowPane(12, 12);
     private final List<CardValvula> cards = new ArrayList<>();
+    private final Map<Integer, String> series = new HashMap<>();
 
+    PainelConfiguracao configuracao;
+    Scene cena;
     private MapaRegistradores mapa;
     private ServicoLeitura servico;
+    private FonteSimulada simulador;
+    private String detalheConexao = "";
 
     @Override
     public void start(Stage palco) {
         try {
             mapa = MapaRegistradores.localizar();
         } catch (IOException | IllegalArgumentException e) {
-            erro("Mapa de registradores inválido", e.getMessage());
+            erro("Mapa de registradores inválido", e.getMessage() + "\nUsando o mapa padrão.");
             mapa = MapaRegistradores.padrao();
         }
+        configuracao = new PainelConfiguracao(mapa,
+                chance -> { if (simulador != null) simulador.definirChanceTimeout(chance); },
+                desligado -> { if (simulador != null) simulador.definirMestreDesligado(desligado); });
 
         baud.getItems().setAll(ConfiguracaoSerial.BAUD_RATES);
         baud.setValue(19200);
         deviceId.setPrefColumnCount(4);
+        deviceId.setTextFormatter(new TextFormatter<String>(m -> m.getControlNewText().matches("\\d{0,3}") ? m : null));
         quantidade.setPrefWidth(80);
-        atualizarPortas();
+        quantidade.setEditable(true);
+        listarPortas();
         if (Boolean.getBoolean("controlar.simulador") || "simulada".equalsIgnoreCase(System.getProperty("fonte"))) {
             porta.setValue(SIMULADOR);
         }
-        Button atualizar = new Button("↻");
-        atualizar.setOnAction(e -> atualizarPortas());
+        atualizarPortas.setOnAction(e -> listarPortas());
         conectar.setDefaultButton(true);
         conectar.setOnAction(e -> alternarConexao());
 
         HBox barra = new HBox(8,
-                new Label("Porta"), porta, atualizar,
+                new Label("Porta"), porta, atualizarPortas,
                 new Label("BaudRate"), baud,
                 new Label("Device ID"), deviceId,
                 new Label("Válvulas"), quantidade,
@@ -95,16 +113,23 @@ public final class JanelaPrincipal extends Application {
             }
         });
 
+        Tab home = new Tab("Home", rolagem);
+        Tab avancada = new Tab("Configuração avançada", configuracao);
+        abas.getTabs().setAll(home, avancada);
+        abas.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
+
         Region espaco = new Region();
         HBox.setHgrow(espaco, Priority.ALWAYS);
         Label infoMapa = new Label("Mapa " + mapa.versao() + " · v" + Versao.atual());
         infoMapa.getStyleClass().add("barra-estado-info");
-        HBox rodape = new HBox(16, estado, ultima, espaco, infoMapa);
+        estado.getStyleClass().add("estado-desligado");
+        HBox rodape = new HBox(16, estado, resumo, ultima, espaco, infoMapa);
+        rodape.setAlignment(Pos.CENTER_LEFT);
         rodape.setPadding(new Insets(6, 10, 6, 10));
         rodape.getStyleClass().add("barra-estado");
 
-        BorderPane raiz = new BorderPane(rolagem, barra, null, rodape, null);
-        Scene cena = new Scene(raiz, 1100, 720);
+        BorderPane raiz = new BorderPane(abas, barra, null, rodape, null);
+        cena = new Scene(raiz, 1100, 720);
         cena.getStylesheets().add(getClass().getResource("estilo.css").toExternalForm());
         palco.setTitle("ControlAR Monitor " + Versao.atual());
         palco.setScene(cena);
@@ -114,7 +139,7 @@ public final class JanelaPrincipal extends Application {
         }
     }
 
-    private void atualizarPortas() {
+    private void listarPortas() {
         String atual = porta.getValue();
         porta.getItems().setAll(SIMULADOR);
         PortasSeriais.listar().forEach(p -> porta.getItems().add(p.nome()));
@@ -126,32 +151,45 @@ public final class JanelaPrincipal extends Application {
     private void montarCards(int n) {
         cards.clear();
         for (int no = 1; no <= n; no++) {
-            cards.add(new CardValvula(no));
+            int este = no;
+            cards.add(new CardValvula(no, series.get(no), s -> series.put(este, s)));
         }
         grade.getChildren().setAll(cards);
+        resumo.setText("");
     }
 
-    private void alternarConexao() {
+    void alternarConexao() {
         if (servico != null) {
             servico.parar();
             servico = null;
+            simulador = null;
             habilitarCampos(true);
             conectar.setText("Conectar");
             return;
         }
-        FonteDeDados fonte;
         ConfiguracaoSerial cfg;
         try {
-            int id = Integer.parseInt(deviceId.getText().trim());
-            cfg = ConfiguracaoSerial.padrao(porta.getValue()).comBaudRate(baud.getValue()).comDeviceId(id);
-        } catch (NumberFormatException e) {
-            erro("Device ID inválido", "Digite um número de 1 a 247.");
-            return;
-        } catch (IllegalArgumentException | NullPointerException e) {
+            String id = deviceId.getText().strip();
+            if (id.isEmpty()) {
+                throw new IllegalArgumentException("Digite o Device ID do mestre (1 a 247).");
+            }
+            if (porta.getValue() == null) {
+                throw new IllegalArgumentException("Escolha uma porta.");
+            }
+            cfg = configuracao.montar(porta.getValue(), baud.getValue(), Integer.parseInt(id));
+        } catch (IllegalArgumentException e) {
             erro("Configuração inválida", e.getMessage());
             return;
         }
-        fonte = SIMULADOR.equals(cfg.porta()) ? new FonteSimulada() : new FonteModbusRtu(cfg, mapa);
+        FonteDeDados fonte;
+        if (SIMULADOR.equals(cfg.porta())) {
+            simulador = new FonteSimulada();
+            simulador.definirChanceTimeout(configuracao.chanceFalhas());
+            simulador.definirMestreDesligado(configuracao.mestreDesligado.isSelected());
+            fonte = simulador;
+        } else {
+            fonte = new FonteModbusRtu(cfg, mapa);
+        }
         montarCards(quantidade.getValue());
         servico = new ServicoLeitura(fonte, quantidade.getValue(), Duration.ofMillis(cfg.intervaloMs()),
                 new ServicoLeitura.Ouvinte() {
@@ -171,25 +209,60 @@ public final class JanelaPrincipal extends Application {
     }
 
     private void mostrar(Varredura v) {
-        for (int i = 0; i < cards.size(); i++) {
-            cards.get(i).atualizar(v, i + 1);
+        if (servico == null) {
+            return; // leitura que chegou depois de desconectar
         }
-        ultima.setText(v.sucesso()
-                ? "Última leitura: " + v.tempoRespostaMs() + " ms"
-                : "Falha: " + v.detalhe());
+        cards.forEach(c -> c.atualizar(v));
+        if (servico.estado() == EstadoConexao.CONECTADO) {
+            // Porta aberta não basta: o estado mostra também se o mestre está respondendo.
+            estado.setText(v.sucesso() ? "Conectado · " + detalheConexao : "Conectado · mestre não responde");
+            marcarEstado(v.sucesso() ? "estado-ok" : "estado-alerta");
+        }
+        if (!v.sucesso()) {
+            resumo.setText("");
+            ultima.setText(CardValvula.textoFalha(v.resultado()));
+            ultima.getStyleClass().setAll("label", "estado-alerta");
+            return;
+        }
+        long ok = cards.stream().filter(c -> c.categoriaAtual() == CategoriaErro.OK).count();
+        long semCom = cards.stream().filter(c -> c.categoriaAtual() == CategoriaErro.SEM_COMUNICACAO).count();
+        long comErro = cards.size() - ok - semCom;
+        resumo.setText(ok + " ok · " + comErro + " com erro ou aviso · " + semCom + " sem comunicação");
+        ultima.setText("Última leitura " + v.tempoRespostaMs() + " ms");
+        ultima.getStyleClass().setAll("label");
     }
 
     private void mostrarEstado(EstadoConexao e, String detalhe) {
+        if (servico == null && e != EstadoConexao.DESCONECTADO) {
+            return;
+        }
+        if (e == EstadoConexao.CONECTADO) {
+            detalheConexao = detalhe == null ? "" : detalhe;
+        }
         estado.setText(e.rotulo() + (detalhe == null || detalhe.isBlank() ? "" : " · " + detalhe));
-        estado.getStyleClass().removeAll("estado-ok", "estado-alerta");
-        estado.getStyleClass().add(e == EstadoConexao.CONECTADO ? "estado-ok" : "estado-alerta");
+        marcarEstado(switch (e) {
+            case CONECTADO -> "estado-ok";
+            case DESCONECTADO -> "estado-desligado";
+            default -> "estado-alerta";
+        });
+        if (e == EstadoConexao.DESCONECTADO) {
+            resumo.setText("");
+            ultima.setText("");
+        }
+    }
+
+    private void marcarEstado(String classe) {
+        estado.getStyleClass().removeAll("estado-ok", "estado-alerta", "estado-desligado");
+        estado.getStyleClass().add(classe);
     }
 
     private void habilitarCampos(boolean habilitar) {
         porta.setDisable(!habilitar);
+        atualizarPortas.setDisable(!habilitar);
         baud.setDisable(!habilitar);
         deviceId.setDisable(!habilitar);
         quantidade.setDisable(!habilitar);
+        configuracao.definirEditavel(habilitar);
     }
 
     private static void erro(String titulo, String mensagem) {

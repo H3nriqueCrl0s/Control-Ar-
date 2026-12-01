@@ -25,4 +25,24 @@ class FonteSimuladaTest {
         assertEquals(CategoriaErro.MANUAL_LOCAL, v.valvula(9).orElseThrow().categoriaErro());
         assertTrue(v.valvula(12).orElseThrow().emStandby());
     }
+
+    @Test
+    void mestreDesligadoDaTimeoutAteReligar() throws FalhaComunicacao {
+        FonteSimulada s = new FonteSimulada(new Random(1), 0, 0, Clock.systemUTC());
+        s.conectar();
+        s.definirMestreDesligado(true);
+        FalhaComunicacao f = assertThrows(FalhaComunicacao.class, () -> s.lerVarredura(5));
+        assertEquals(br.com.wbm.controlar.core.ResultadoLeitura.TIMEOUT, f.tipo());
+        s.definirMestreDesligado(false);
+        assertTrue(s.lerVarredura(5).sucesso());
+    }
+
+    @Test
+    void chanceDeTimeoutTotal() {
+        FonteSimulada s = new FonteSimulada(new Random(1), 0, 0, Clock.systemUTC());
+        s.conectar();
+        s.definirChanceTimeout(1.0);
+        assertThrows(FalhaComunicacao.class, () -> s.lerVarredura(1));
+        assertThrows(IllegalArgumentException.class, () -> s.definirChanceTimeout(1.5));
+    }
 }

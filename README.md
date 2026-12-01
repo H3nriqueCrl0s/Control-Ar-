@@ -2,7 +2,7 @@
 
 Aplicativo de PC, **somente leitura**, que lê o ESP32 mestre ControlAR pela RS-485 (Modbus RTU) e mostra as válvulas em cards. Ele nunca escreve no mestre: o código só sabe montar as funções Modbus 03 e 04.
 
-Situação: **Etapa 3 do plano** (projeto inicial). Já funciona com o mestre simulado. A leitura do mestre real está pronta, mas só vai ser validada na bancada (Etapa 2). Relatórios .txt entram na Etapa 6.
+Situação: **Etapa 4 do plano** (interface com dados simulados). Já funciona com o mestre simulado. A leitura do mestre real está pronta, mas só vai ser validada na bancada (Etapa 2). Relatórios .txt entram na Etapa 6.
 
 ## Pré-requisitos
 
@@ -28,7 +28,7 @@ Na pasta deste README:
 mvn clean install
 ```
 
-Compila os três módulos e roda os testes automáticos (29 testes). Tem que terminar com `BUILD SUCCESS`.
+Compila os três módulos e roda os testes automáticos (34 testes). Tem que terminar com `BUILD SUCCESS`.
 
 ## Executar
 
@@ -40,7 +40,23 @@ mvn -pl controlar-app javafx:run
 2. Confira **BaudRate** (padrão 19200) e **Device ID** (o endereço do mestre; o de fábrica é 201, o nosso é 101).
 3. Escolha quantas **válvulas** o mestre tem (1 a 20) e clique em **Conectar**.
 
-O simulador mostra de propósito todos os estados do card: válvula 4 com erro, 7 sem comunicação, 9 em manual local e 12 em standby. De vez em quando ele simula um timeout.
+O simulador mostra de propósito todos os estados do card: válvula 4 com erro, 7 sem comunicação, 9 em manual local e 12 em standby.
+
+### Telas
+
+- **Home:** um card por válvula com setpoint, posição, temperatura, código de erro, hora e tempo de resposta (ms). No campo **NS** de cada card vai o número de série de 4 dígitos (zeros à esquerda são mantidos; com menos de 4 dígitos o campo fica laranja). A barra de baixo mostra o estado da conexão, um resumo (ok, com erro, sem comunicação) e o tempo da última leitura.
+- **Configuração avançada:** paridade, data bits, stop bits, timeout, tentativas, intervalo entre leituras e função de leitura (03 ou 04), com botão **Restaurar padrão**. Esses campos travam enquanto está conectado. A tela mostra também o mapa de registradores em uso.
+
+### Testar os estados de falha com o simulador
+
+Em **Configuração avançada > Simulador**, com o app conectado:
+
+- **Falhas de comunicação (%):** chance de cada leitura dar timeout (padrão 3 %).
+- **Simular mestre desligado:** todas as leituras dão timeout. Os cards ficam cinza com "Sem resposta do mestre (timeout)", mantendo os últimos valores, e a barra mostra "mestre não responde". Ao desmarcar, tudo volta sozinho na próxima leitura.
+
+| Normal | Mestre sem resposta | Configuração avançada |
+|---|---|---|
+| ![Home](docs/previa_simulador.png) | ![Sem resposta](docs/previa_sem_resposta.png) | ![Configuração](docs/previa_configuracao.png) |
 
 
 ## Como o projeto está organizado
@@ -68,7 +84,7 @@ Cada varredura faz 4 requisições, uma por bloco (erro, posição, temperatura,
 
 ## O que validar na Etapa 2
 
-- Função de leitura: o padrão é **03** (a que a documentação do mestre cita). Se o mestre recusar, trocar para 04 em `ConfiguracaoSerial.padrao`. A configuração avançada (Etapa 4) vai permitir escolher na tela.
+- Função de leitura: o padrão é **03** (a que a documentação do mestre cita). Se o mestre recusar, escolher 04 em **Configuração avançada**.
 - `endereco.referencia=30001`: o registrador 30001 é enviado como endereço 0, igual ao ModScan. Confirmar comparando com o ModScan.
 - Escala e sinal da temperatura, e a lista de códigos de erro 1 a 6.
 

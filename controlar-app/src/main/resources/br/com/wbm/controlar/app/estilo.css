@@ -18,17 +18,25 @@
     -fx-border-color: #d9dce1;
 }
 .card-titulo { -fx-font-size: 15px; -fx-font-weight: bold; }
-.card-serie { -fx-text-fill: #6b7280; }
 .card-rotulo { -fx-text-fill: #6b7280; }
 .card-valor { -fx-font-weight: bold; }
 .card-rodape { -fx-text-fill: #6b7280; -fx-font-size: 11px; }
 
 .card-ok { -fx-border-color: #d9dce1 #d9dce1 #d9dce1 #16a34a; }
 .card-erro { -fx-border-color: #fca5a5 #fca5a5 #fca5a5 #dc2626; -fx-background-color: #fef2f2; }
-.card-erro .card-erro-texto { -fx-text-fill: #b91c1c; -fx-font-weight: bold; }
+.card-erro .card-estado { -fx-text-fill: #b91c1c; -fx-font-weight: bold; }
 .card-semcom { -fx-border-color: #d9dce1 #d9dce1 #d9dce1 #6b7280; -fx-background-color: #f3f4f6; }
 .card-simulacao { -fx-border-color: #d9dce1 #d9dce1 #d9dce1 #2563eb; }
 .card-manual { -fx-border-color: #fcd34d #fcd34d #fcd34d #d97706; -fx-background-color: #fffbeb; }
 .card-semresposta { -fx-border-color: #d9dce1 #d9dce1 #d9dce1 #9ca3af; -fx-opacity: 0.75; }
-.card-semresposta .card-erro-texto { -fx-text-fill: #b45309; -fx-font-weight: bold; }
+.card-semresposta .card-estado { -fx-text-fill: #b45309; -fx-font-weight: bold; }
 .card-aguardando { -fx-border-color: #d9dce1; }
+.estado-desligado { -fx-text-fill: #6b7280; -fx-font-weight: bold; }
+
+.card-serie { -fx-font-size: 12px; -fx-padding: 2 4 2 4; -fx-alignment: center; }
+.serie-incompleta { -fx-border-color: #d97706; -fx-border-radius: 3; }
+
+.tab-pane > .tab-header-area > .headers-region > .tab { -fx-padding: 4 14 4 14; }
+.config-titulo { -fx-font-size: 15px; -fx-font-weight: bold; -fx-padding: 6 0 0 0; }
+.config-dica { -fx-text-fill: #6b7280; }
+.config-aviso { -fx-text-fill: #b45309; }
