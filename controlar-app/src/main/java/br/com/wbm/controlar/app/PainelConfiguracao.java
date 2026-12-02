@@ -38,6 +38,9 @@ final class PainelConfiguracao extends ScrollPane {
     final ComboBox<FuncaoLeitura> funcao = new ComboBox<>();
     /** Senha da rede Wi-Fi ControlAr_M&lt;ID&gt; do mestre (a mesma usada para abrir o dashboard pelo celular). */
     final javafx.scene.control.PasswordField senhaMestre = new javafx.scene.control.PasswordField();
+    /** Atualizar o sinal sozinho a cada N minutos (todos os mestres conectados, um por vez). */
+    final CheckBox sinalAuto = new CheckBox("Atualizar o sinal sozinho a cada");
+    final Spinner<Integer> sinalAutoMin = new Spinner<>(1, 240, 10);
     /** Senha padrão da rede do mestre, informada pelo operador (a mesma do modo setup da válvula). */
     static final String SENHA_MESTRE_PADRAO = PainelAtualizacaoFirmware.SENHA_PADRAO;
     final CheckBox mestreDesligado = new CheckBox("Simular mestre desligado (todas as leituras dão timeout)");
@@ -104,6 +107,15 @@ final class PainelConfiguracao extends ScrollPane {
         senhaMestre.setPromptText("senha da rede do mestre");
         senhaMestre.textProperty().addListener((o, a, n) -> salvarSenhaMestre(n));
         wifiMestre.addRow(0, rotulo("Senha da rede"), senhaMestre);
+        sinalAuto.setSelected(lerPref("sinalAuto", false));
+        sinalAutoMin.getValueFactory().setValue(Math.max(1, Math.min(240, lerPrefInt("sinalAutoMin", 10))));
+        sinalAutoMin.setEditable(true);
+        sinalAutoMin.setPrefWidth(90);
+        sinalAuto.selectedProperty().addListener((o, a, n) -> salvarPref("sinalAuto", n));
+        sinalAutoMin.valueProperty().addListener((o, a, n) -> { if (n != null) salvarPrefInt("sinalAutoMin", n); });
+        HBox linhaAuto = new HBox(8, sinalAuto, sinalAutoMin, new Label("minutos"));
+        linhaAuto.setAlignment(Pos.CENTER_LEFT);
+        wifiMestre.add(linhaAuto, 0, 1, 2, 1);
 
         VBox conteudo = new VBox(14,
                 titulo("Comunicação serial"), serial, botoes,
@@ -111,12 +123,51 @@ final class PainelConfiguracao extends ScrollPane {
                 dica("O botão \"Atualizar sinal\" entra na rede ControlAr_M<ID> do mestre e lê o dashboard dele. "
                         + "Já vem com a senha padrão; só mude se o mestre usar outra. Ela fica salva neste PC."),
                 wifiMestre,
+                dica("No modo automático o app lê todos os mestres conectados, um de cada vez. Durante cada leitura "
+                        + "(uns 20 a 40 s por mestre) o PC sai do Wi-Fi atual e depois volta sozinho. Falhas vão só para o log, "
+                        + "sem janela de erro."),
                 titulo("Simulador"), dica("Só vale quando a porta é \"Simulador\". Muda na hora, sem desconectar."), simulador,
                 titulo("Mapa de registradores"), dica("Para trocar, edite registradores.properties (veja o README)."), infoMapa);
         conteudo.setPadding(new Insets(20));
         conteudo.setMaxWidth(760);
         setContent(conteudo);
         setFitToWidth(true);
+    }
+
+    private static java.util.prefs.Preferences prefs() {
+        return java.util.prefs.Preferences.userNodeForPackage(PainelConfiguracao.class);
+    }
+
+    private static boolean lerPref(String k, boolean padrao) {
+        try {
+            return prefs().getBoolean(k, padrao);
+        } catch (RuntimeException e) {
+            return padrao;
+        }
+    }
+
+    private static int lerPrefInt(String k, int padrao) {
+        try {
+            return prefs().getInt(k, padrao);
+        } catch (RuntimeException e) {
+            return padrao;
+        }
+    }
+
+    private static void salvarPref(String k, boolean v) {
+        try {
+            prefs().putBoolean(k, v);
+        } catch (RuntimeException e) {
+            // vale só nesta sessão
+        }
+    }
+
+    private static void salvarPrefInt(String k, int v) {
+        try {
+            prefs().putInt(k, v);
+        } catch (RuntimeException e) {
+            // vale só nesta sessão
+        }
     }
 
     private static String lerSenhaMestre() {

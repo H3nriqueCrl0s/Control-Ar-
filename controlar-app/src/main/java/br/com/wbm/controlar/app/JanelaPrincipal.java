@@ -70,6 +70,9 @@ public final class JanelaPrincipal extends Application {
     Path ultimaPasta = DialogoCiclo.pastaPadrao();
     /** O Wi-Fi do PC só entra numa rede por vez. */
     private final AtomicBoolean wifiOcupado = new AtomicBoolean();
+    /** Próxima leitura automática do sinal (nula = desligada). */
+    private java.time.LocalDateTime proximaSinalAuto;
+    private boolean sinalAutoRodando;
 
     @Override
     public void start(Stage palco) {
@@ -254,6 +257,21 @@ public final class JanelaPrincipal extends Application {
         rodape.getStyleClass().add("barra-estado");
         usarMestre(ativa);
 
+        for (SessaoMestre s : sessoes) {
+            s.sinalAuto.selectedProperty().bindBidirectional(configuracao.sinalAuto.selectedProperty());
+        }
+        configuracao.sinalAuto.selectedProperty().addListener((o, a, n) -> {
+            reprogramarSinalAuto();
+            ativa.log.registrar(null, n ? "Sinal automático ligado" : "Sinal automático desligado",
+                    n ? "a cada " + configuracao.sinalAutoMin.getValue() + " min" : null, LogEventos.Tipo.INFO);
+        });
+        configuracao.sinalAutoMin.valueProperty().addListener((o, a, n) -> reprogramarSinalAuto());
+        reprogramarSinalAuto();
+        javafx.animation.Timeline relogioSinal = new javafx.animation.Timeline(
+                new javafx.animation.KeyFrame(javafx.util.Duration.seconds(10), e -> verificarSinalAuto()));
+        relogioSinal.setCycleCount(javafx.animation.Animation.INDEFINITE);
+        relogioSinal.play();
+
         BorderPane raiz = new BorderPane(paginas, null, null, rodape, lateral);
         cena = new Scene(raiz, 1480, 940);
         Tema.aplicar(cena);
@@ -316,6 +334,7 @@ public final class JanelaPrincipal extends Application {
             p.getStyleClass().add("ponto-" + s.tipoEstado());
         }
         configuracao.definirEditavel(sessoes.stream().noneMatch(SessaoMestre::conectado));
+        mostrarSinalAuto();
         // Reexibe o texto do combo (conectado/desconectado).
         SessaoMestre escolhido = mestreFw.getValue();
         mestreFw.getItems().setAll(sessoes);
@@ -354,7 +373,14 @@ public final class JanelaPrincipal extends Application {
     // --- Wi-Fi do PC (uma rede por vez) ---
 
     boolean reservarWifi() {
+        return reservarWifi(false);
+    }
+
+    boolean reservarWifi(boolean silencioso) {
         if (!wifiOcupado.compareAndSet(false, true)) {
+            if (silencioso) {
+                return false;
+            }
             erro("Wi-Fi ocupado", "O app já está usando o Wi-Fi para outro mestre ou válvula. Espere terminar e tente de novo.");
             return false;
         }
@@ -371,6 +397,62 @@ public final class JanelaPrincipal extends Application {
         RedeWifi wifi = simulado ? new RedeWifiSimulada() : RedeWifi.doSistema();
         return new AtualizadorValvula(wifi, simulado ? AtualizadorValvula.envioSimulado() : AtualizadorValvula.ENVIO_REAL,
                 java.time.Duration.ofSeconds(25));
+    }
+
+    // --- Sinal automático: a cada N minutos, todos os mestres conectados, um por vez ---
+
+    private void reprogramarSinalAuto() {
+        proximaSinalAuto = configuracao.sinalAuto.isSelected()
+                ? java.time.LocalDateTime.now().plusMinutes(configuracao.sinalAutoMin.getValue())
+                : null;
+        mostrarSinalAuto();
+    }
+
+    private void mostrarSinalAuto() {
+        String t = "";
+        if (proximaSinalAuto != null) {
+            t = sinalAutoRodando ? "auto: lendo…"
+                    : "auto a cada " + configuracao.sinalAutoMin.getValue() + " min · próxima "
+                      + proximaSinalAuto.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"));
+        }
+        for (SessaoMestre s : sessoes) {
+            s.infoSinalAuto.setText(t);
+            s.infoSinalAuto.setVisible(!t.isEmpty() && s.conectado());
+        }
+    }
+
+    void verificarSinalAuto() {
+        mostrarSinalAuto();
+        if (proximaSinalAuto == null || sinalAutoRodando || java.time.LocalDateTime.now().isBefore(proximaSinalAuto)) {
+            return;
+        }
+        List<SessaoMestre> fila = new ArrayList<>(sessoes.stream().filter(SessaoMestre::conectado).toList());
+        if (fila.isEmpty()) {
+            reprogramarSinalAuto();
+            return;
+        }
+        if (wifiOcupado.get()) {
+            proximaSinalAuto = java.time.LocalDateTime.now().plusMinutes(1); // Wi-Fi em uso: tenta daqui a 1 min
+            mostrarSinalAuto();
+            return;
+        }
+        sinalAutoRodando = true;
+        mostrarSinalAuto();
+        proximoDaFila(fila);
+    }
+
+    private void proximoDaFila(List<SessaoMestre> fila) {
+        if (fila.isEmpty()) {
+            sinalAutoRodando = false;
+            reprogramarSinalAuto();
+            return;
+        }
+        SessaoMestre s = fila.removeFirst();
+        if (!s.conectado()) {
+            proximoDaFila(fila);
+            return;
+        }
+        s.atualizarSinal(true, () -> proximoDaFila(fila));
     }
 
     // --- Atalhos para o mestre ativo (usados pela página Firmware e pelas demonstrações) ---

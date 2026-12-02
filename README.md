@@ -120,7 +120,8 @@ sem reiniciar), lê `/dados_ranking` na porta 8082 e volta para o Wi-Fi de antes
 em modo setup, só aparece a rede `CONTROLADOR_<ID>`; aí o app lê a mesma tabela em
 `http://192.168.4.1/?acao=dados_ranking`. Cada card mostra o ID da
 válvula no mestre e a classificação do dashboard (MUITO BOA/BOA em verde, RAZOÁVEL em amarelo, RUIM em
-vermelho), com RSSI, SNR e a hora. A senha da rede do mestre já vem preenchida (pode ser trocada em Configurações).
+vermelho), com RSSI, SNR e a hora. O botão **⏱ Auto** (ou Configurações → Wi-Fi do mestre) liga a leitura automática a cada N minutos:
+os mestres conectados são lidos um de cada vez, e as falhas vão só para o log. A senha da rede do mestre já vem preenchida (pode ser trocada em Configurações).
 Fora do Windows (ou com `-Dcontrolar.firmware.simulado=true`) o Wi-Fi e o envio são simulados.
 
 ### Vários mestres ao mesmo tempo

@@ -87,6 +87,10 @@ final class SessaoMestre {
     /** Último sinal lido no dashboard do mestre, por número da válvula. */
     private final Map<Integer, SinalValvula> sinais = new HashMap<>();
     final Button atualizarSinal = new Button("📶  Atualizar sinal");
+    /** "auto a cada 10 min · próxima 16:40" ao lado do botão. */
+    final Label infoSinalAuto = new Label("");
+    /** Liga/desliga o sinal automático (o mesmo ajuste da página Configurações). */
+    final javafx.scene.control.ToggleButton sinalAuto = new javafx.scene.control.ToggleButton();
     /** Ciclos lidos de cada válvula pelo Wi-Fi, deste mestre (pelo ID). */
     private Map<Integer, InfoValvulaWifi> ciclosLidos = new HashMap<>();
     private int idDosCiclos = -1;
@@ -209,7 +213,17 @@ final class SessaoMestre {
         atualizarSinal.setTooltip(new javafx.scene.control.Tooltip(
                 "Entra na rede Wi-Fi do mestre, lê o sinal de cada válvula e volta para o Wi-Fi de antes."));
         atualizarSinal.setOnAction(e -> atualizarSinal());
-        HBox topoValvulas = new HBox(10, JanelaPrincipal.titulo("Válvulas"), espacoV, legenda, atualizarSinal, botaoPaineis);
+        infoSinalAuto.getStyleClass().add("info-nome");
+        infoSinalAuto.managedProperty().bind(infoSinalAuto.visibleProperty());
+        infoSinalAuto.setVisible(false);
+        sinalAuto.getStyleClass().add("botao-tema");
+        sinalAuto.setMinWidth(Region.USE_PREF_SIZE);
+        sinalAuto.setTooltip(new javafx.scene.control.Tooltip(
+                "Liga ou desliga a leitura automática do sinal. O intervalo fica em Configurações → Wi-Fi do mestre."));
+        Runnable textoAuto = () -> sinalAuto.setText(sinalAuto.isSelected() ? "⏱  Auto: ligado" : "⏱  Auto: desligado");
+        sinalAuto.selectedProperty().addListener((o, a, n) -> textoAuto.run());
+        textoAuto.run();
+        HBox topoValvulas = new HBox(10, JanelaPrincipal.titulo("Válvulas"), espacoV, legenda, infoSinalAuto, sinalAuto, atualizarSinal, botaoPaineis);
         topoValvulas.setAlignment(Pos.CENTER_LEFT);
         VBox painelValvulas = new VBox(10, topoValvulas, rolagem);
         painelValvulas.getStyleClass().add("painel");
@@ -364,21 +378,33 @@ final class SessaoMestre {
 
     /** Lê o sinal das válvulas no mestre, pelo Wi-Fi dele, e mostra nos cards. */
     void atualizarSinal() {
+        atualizarSinal(false, () -> { });
+    }
+
+    /**
+     * Lê o sinal. No modo automático não abre janela de erro (só log) e, com o Wi-Fi ocupado, desiste em silêncio.
+     * {@code aoTerminar} roda na thread da tela quando acaba (com ou sem sucesso).
+     */
+    void atualizarSinal(boolean automatico, Runnable aoTerminar) {
         String senha = j.configuracao.senhaMestre.getText();
         int id;
         try {
             id = idAtual();
         } catch (NumberFormatException e) {
-            JanelaPrincipal.erro("Device ID inválido", "Preencha o Device ID do Mestre " + numero + ".");
+            if (!automatico) {
+                JanelaPrincipal.erro("Device ID inválido", "Preencha o Device ID do Mestre " + numero + ".");
+            }
+            aoTerminar.run();
             return;
         }
-        if (!j.reservarWifi()) {
+        if (!j.reservarWifi(automatico)) {
+            aoTerminar.run();
             return;
         }
         var leitor = j.novoAtualizador();
         atualizarSinal.setDisable(true);
         String textoBotao = "📶  Atualizar sinal";
-        log.registrar(null, "Lendo sinal no Wi-Fi do mestre", "ID " + id, LogEventos.Tipo.INFO);
+        log.registrar(null, automatico ? "Lendo sinal (automático)" : "Lendo sinal no Wi-Fi do mestre", "ID " + id, LogEventos.Tipo.INFO);
         var ouvinte = new br.com.wbm.controlar.comms.AtualizadorValvula.Ouvinte() {
             @Override
             public void etapa(String t) {
@@ -409,7 +435,10 @@ final class SessaoMestre {
                 atualizarSinal.setDisable(false);
                 if (fl == null) {
                     log.registrar(null, "Falha ao ler o sinal: " + ff, null, LogEventos.Tipo.ERRO);
-                    JanelaPrincipal.erro("Não consegui ler o sinal do Mestre " + numero, ff);
+                    if (!automatico) {
+                        JanelaPrincipal.erro("Não consegui ler o sinal do Mestre " + numero, ff);
+                    }
+                    aoTerminar.run();
                     return;
                 }
                 sinais.clear();
@@ -423,6 +452,7 @@ final class SessaoMestre {
                         log.registrar(sv.id(), "Sinal ruim", sv.resumo(), LogEventos.Tipo.ALERTA);
                     }
                 }
+                aoTerminar.run();
             });
         });
     }
