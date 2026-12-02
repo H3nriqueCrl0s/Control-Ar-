@@ -21,6 +21,11 @@ public interface CanalSerial extends AutoCloseable {
     /** Descarta bytes velhos antes de uma nova requisição. */
     void limparEntrada() throws IOException;
 
+    /** Objeto travado durante cada pergunta/resposta Modbus (porta compartilhada entre mestres). */
+    default Object trava() {
+        return this;
+    }
+
     @Override
     void close();
 }

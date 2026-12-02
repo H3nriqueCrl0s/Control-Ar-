@@ -25,6 +25,12 @@ public final class ClienteModbusRtu {
      * Exceção Modbus não é repetida: o mestre respondeu, só recusou o pedido.
      */
     public int[] ler(FuncaoLeitura funcao, int endereco, int quantidade) throws FalhaComunicacao {
+        synchronized (canal.trava()) {
+            return lerTravado(funcao, endereco, quantidade);
+        }
+    }
+
+    private int[] lerTravado(FuncaoLeitura funcao, int endereco, int quantidade) throws FalhaComunicacao {
         byte[] requisicao = QuadroModbus.requisicaoLeitura(deviceId, funcao, endereco, quantidade);
         FalhaComunicacao ultima = null;
         for (int t = 1; t <= tentativas; t++) {
@@ -48,6 +54,12 @@ public final class ClienteModbusRtu {
      * Escreve um registrador (função 06). Repete em timeout ou CRC: reescrever o mesmo valor não muda nada.
      */
     public void escrever(int endereco, int valor) throws FalhaComunicacao {
+        synchronized (canal.trava()) {
+            escreverTravado(endereco, valor);
+        }
+    }
+
+    private void escreverTravado(int endereco, int valor) throws FalhaComunicacao {
         byte[] requisicao = QuadroModbus.requisicaoEscrita(deviceId, endereco, valor);
         FalhaComunicacao ultima = null;
         for (int t = 1; t <= tentativas; t++) {

@@ -29,7 +29,7 @@ public final class FonteModbusRtu implements FonteDeDados {
     private ClienteModbusRtu cliente;
 
     public FonteModbusRtu(ConfiguracaoSerial cfg, MapaRegistradores mapa) {
-        this(cfg, mapa, CanalJSerialComm::new, Clock.systemDefaultZone());
+        this(cfg, mapa, CanalCompartilhado::new, Clock.systemDefaultZone());
     }
 
     /** Construtor para testes, com canal falso. */

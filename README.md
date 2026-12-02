@@ -123,6 +123,15 @@ válvula no mestre e a classificação do dashboard (MUITO BOA/BOA em verde, RAZ
 vermelho), com RSSI, SNR e a hora. A senha da rede do mestre já vem preenchida (pode ser trocada em Configurações).
 Fora do Windows (ou com `-Dcontrolar.firmware.simulado=true`) o Wi-Fi e o envio são simulados.
 
+### Vários mestres ao mesmo tempo
+
+O menu lateral tem **Mestre 1**, **Mestre 2** e **Mestre 3**. Cada um tem sua conexão (porta, baud, Device ID,
+quantidade de válvulas), cards, controle, log e ciclo, e todos leem ao mesmo tempo. O ponto ao lado do nome mostra o
+estado (verde conectado, amarelo reconectando, vermelho sem resposta). Mestres em COMs diferentes leem em paralelo;
+mestres no mesmo barramento RS-485 (mesma COM, IDs diferentes) dividem a porta, uma pergunta de cada vez, e precisam
+usar o mesmo baud. A porta, o baud, o ID e as válvulas de cada mestre ficam salvos. A página Firmware usa o mestre
+escolhido no topo dela; o Wi-Fi do PC (sinal, modo setup, firmware das válvulas) atende um mestre por vez.
+
 ### Modo setup de todas as válvulas
 
 Na aba Firmware, **Enviar modo setup a todas** usa o botão ENVIAR MODO SETUP da página do mestre

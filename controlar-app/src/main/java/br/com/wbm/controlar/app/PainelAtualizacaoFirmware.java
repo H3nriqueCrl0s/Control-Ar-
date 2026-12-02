@@ -51,7 +51,7 @@ final class PainelAtualizacaoFirmware extends VBox {
     private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm:ss");
 
     private final Supplier<Window> janela;
-    private final LogEventos log;
+    private final Supplier<LogEventos> log;
     private final Supplier<Path> pasta;
     private final BooleanSupplier conectadoAoMestre;
     private final IntPredicate valvulaOnline;
@@ -77,9 +77,12 @@ final class PainelAtualizacaoFirmware extends VBox {
     private final Label historicoVazio = new Label("Nada feito nesta sessão.");
     private ArquivoFirmware arquivo;
     private boolean ocupado;
+    /** O Wi-Fi do PC atende uma operação por vez (a janela troca estes ganchos). */
+    java.util.function.BooleanSupplier reservarWifi = () -> true;
+    Runnable liberarWifi = () -> { };
     private File ultimaPastaBin;
 
-    PainelAtualizacaoFirmware(Supplier<Window> janela, LogEventos log, Supplier<Path> pasta,
+    PainelAtualizacaoFirmware(Supplier<Window> janela, Supplier<LogEventos> log, Supplier<Path> pasta,
                               BooleanSupplier conectadoAoMestre, IntPredicate valvulaOnline, boolean simulado,
                               java.util.function.Consumer<InfoValvulaWifi> aoLerCiclos) {
         this.aoLerCiclos = aoLerCiclos;
@@ -284,11 +287,14 @@ final class PainelAtualizacaoFirmware extends VBox {
 
     /** Roda a atualização fora da thread da tela. */
     void executar(int no, ArquivoFirmware a, String senhaRede) {
+        if (!reservarWifi.getAsBoolean()) {
+            return;
+        }
         ocupado = true;
         atualizarBotoes();
         barra.setProgress(0);
         etapa.getStyleClass().removeAll("texto-ok", "texto-erro", "texto-alerta");
-        log.registrar(no, "Atualização de firmware iniciada", a.nome(), LogEventos.Tipo.INFO);
+        log.get().registrar(no, "Atualização de firmware iniciada", a.nome(), LogEventos.Tipo.INFO);
         AtualizadorValvula.Ouvinte ouvinte = new AtualizadorValvula.Ouvinte() {
             @Override
             public void etapa(String t) {
@@ -310,6 +316,8 @@ final class PainelAtualizacaoFirmware extends VBox {
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 falha = "Interrompido.";
+            } finally {
+                liberarWifi.run();
             }
             EnvioFirmware.Resultado fr = r;
             String ff = falha;
@@ -327,7 +335,7 @@ final class PainelAtualizacaoFirmware extends VBox {
             etapa.setText(r.mensagem() + (conectadoAoMestre.getAsBoolean()
                     ? " Aguardando a válvula voltar a responder ao mestre…" : ""));
             etapa.getStyleClass().add(r.confirmado() ? "texto-ok" : "texto-alerta");
-            log.registrar(no, r.confirmado() ? "Firmware atualizado" : "Firmware enviado sem confirmação",
+            log.get().registrar(no, r.confirmado() ? "Firmware atualizado" : "Firmware enviado sem confirmação",
                     a.nome(), r.confirmado() ? LogEventos.Tipo.OK : LogEventos.Tipo.ALERTA);
             if (conectadoAoMestre.getAsBoolean()) {
                 aguardarVolta(no);
@@ -336,13 +344,13 @@ final class PainelAtualizacaoFirmware extends VBox {
             barra.setProgress(0);
             etapa.setText("✗ " + falha);
             etapa.getStyleClass().add("texto-erro");
-            log.registrar(no, "Falha na atualização de firmware: " + falha, a.nome(), LogEventos.Tipo.ERRO);
+            log.get().registrar(no, "Falha na atualização de firmware: " + falha, a.nome(), LogEventos.Tipo.ERRO);
         }
         String linha = HistoricoFirmware.linha(LocalDateTime.now(), no, a.nome(), a.tamanho(), ok, detalhe);
         try {
             HistoricoFirmware.registrar(pasta.get(), linha);
         } catch (IOException e) {
-            log.registrar(no, "Não consegui gravar o histórico de firmware: " + e.getMessage(), null, LogEventos.Tipo.ALERTA);
+            log.get().registrar(no, "Não consegui gravar o histórico de firmware: " + e.getMessage(), null, LogEventos.Tipo.ALERTA);
         }
         historico.getChildren().remove(historicoVazio);
         Label item = new Label(HORA.format(LocalDateTime.now()) + "   Válvula " + String.format("%02d", no) + "   "
@@ -361,13 +369,13 @@ final class PainelAtualizacaoFirmware extends VBox {
             if (passou > 20_000 && valvulaOnline.test(no)) {
                 t.stop();
                 etapa.setText("✓ Válvula " + no + " atualizada e respondendo ao mestre de novo.");
-                log.registrar(no, "Voltou a responder depois da atualização", null, LogEventos.Tipo.OK);
+                log.get().registrar(no, "Voltou a responder depois da atualização", null, LogEventos.Tipo.OK);
             } else if (passou > 180_000) {
                 t.stop();
                 etapa.setText("A válvula " + no + " ainda não voltou a responder ao mestre depois de 3 minutos. "
                         + "Confira se ela saiu do modo setup.");
                 etapa.getStyleClass().add("texto-alerta");
-                log.registrar(no, "Não voltou a responder em 3 min após a atualização", null, LogEventos.Tipo.ALERTA);
+                log.get().registrar(no, "Não voltou a responder em 3 min após a atualização", null, LogEventos.Tipo.ALERTA);
             }
         }));
         t.setCycleCount(Timeline.INDEFINITE);
@@ -380,6 +388,9 @@ final class PainelAtualizacaoFirmware extends VBox {
         }
         int no = valvula.getValue();
         String senhaRede = senha.getText();
+        if (!reservarWifi.getAsBoolean()) {
+            return;
+        }
         ocupado = true;
         atualizarBotoes();
         barra.setProgress(ProgressBar.INDETERMINATE_PROGRESS);
@@ -404,6 +415,8 @@ final class PainelAtualizacaoFirmware extends VBox {
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 falha = "Interrompido.";
+            } finally {
+                liberarWifi.run();
             }
             InfoValvulaWifi fi = info;
             String ff = falha;
@@ -420,14 +433,14 @@ final class PainelAtualizacaoFirmware extends VBox {
                     etapa.setText("✓ Válvula " + no + ": " + txt + " ciclos"
                             + (fi.versao().isBlank() ? "" : ", firmware " + fi.versao()) + ".");
                     etapa.getStyleClass().add("texto-ok");
-                    log.registrar(no, "Ciclos lidos da válvula", txt, LogEventos.Tipo.OK);
+                    log.get().registrar(no, "Ciclos lidos da válvula", txt, LogEventos.Tipo.OK);
                     aoLerCiclos.accept(fi);
                     item = new Label(quando + "   Válvula " + String.format("%02d", no) + "   ciclos lidos: " + txt);
                     item.getStyleClass().add("texto-ok");
                 } else {
                     etapa.setText("✗ " + ff);
                     etapa.getStyleClass().add("texto-erro");
-                    log.registrar(no, "Falha ao ler ciclos: " + ff, null, LogEventos.Tipo.ERRO);
+                    log.get().registrar(no, "Falha ao ler ciclos: " + ff, null, LogEventos.Tipo.ERRO);
                     item = new Label(quando + "   Válvula " + String.format("%02d", no) + "   leitura de ciclos FALHOU: " + ff);
                     item.getStyleClass().add("texto-erro");
                 }
