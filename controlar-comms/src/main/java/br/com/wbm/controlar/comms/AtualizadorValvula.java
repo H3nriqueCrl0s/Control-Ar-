@@ -50,6 +50,11 @@ public final class AtualizadorValvula {
             throw new IOException("Leitura de sinal não disponível.");
         }
 
+        /** Lê o sinal na página do mestre em modo setup (rede CONTROLADOR_&lt;id&gt;, 192.168.4.1). */
+        default java.util.List<SinalValvula> lerSinalSetup(Duration limite) throws IOException {
+            return lerSinal(limite);
+        }
+
         EnvioFirmware.Resultado enviar(URI base, ArquivoFirmware arquivo, Ouvinte ouvinte, AtomicBoolean cancelado)
                 throws IOException;
     }
@@ -84,6 +89,11 @@ public final class AtualizadorValvula {
         @Override
         public java.util.List<SinalValvula> lerSinal(Duration limite) throws IOException {
             return LeitorDashboardMestre.ler(LeitorDashboardMestre.candidatos(), LeitorDashboardMestre.PORTA, limite);
+        }
+
+        @Override
+        public java.util.List<SinalValvula> lerSinalSetup(Duration limite) throws IOException {
+            return LeitorDashboardMestre.lerSetup(EnvioFirmware.ENDERECOS, limite);
         }
 
         @Override
@@ -189,36 +199,57 @@ public final class AtualizadorValvula {
                 "da válvula (nenhum endereço 192.168.4.x)", envio::ipDoPc, senha, o, acao);
     }
 
-    /** Lê no dashboard do mestre (modo normal) o sinal de todas as válvulas. */
+    /**
+     * Lê o sinal de todas as válvulas no mestre. No modo normal usa o dashboard da rede ControlAr_M&lt;id&gt;;
+     * se só a rede do modo setup (CONTROLADOR_&lt;id&gt;) estiver no ar, lê a mesma tabela na página de setup.
+     */
     public java.util.List<SinalValvula> lerSinal(int idMestre, String senha, Ouvinte o)
             throws IOException, InterruptedException {
-        String ssid = LeitorDashboardMestre.ssid(idMestre);
-        String redeSetup = LeitorDashboardMestre.ssidSetup(idMestre);
-        java.util.function.Supplier<String> dica = () -> {
-            try {
-                if (wifi.redesVisiveis().contains(redeSetup)) {
-                    return "O mestre " + idMestre + " está em MODO SETUP (aparece a rede " + redeSetup
-                            + "). O sinal das válvulas só existe no modo normal: volte o mestre para o modo normal e tente de novo.";
-                }
-            } catch (IOException ignorada) { }
-            return "Confira se o mestre " + idMestre + " está ligado, no modo normal, e se o PC está perto dele.";
-        };
-        return naRede(ssid, dica,
-                "do mestre", envio::ipDoPcNoMestre, senha, o, ip -> {
-                    o.etapa("Lendo o sinal das válvulas no dashboard do mestre…");
+        String normal = LeitorDashboardMestre.ssid(idMestre);
+        String setup = LeitorDashboardMestre.ssidSetup(idMestre);
+        cancelado.set(false);
+        o.etapa("Procurando a rede do mestre " + idMestre + "…");
+        Instant fim = Instant.now().plus(esperaRede);
+        boolean modoSetup;
+        while (true) {
+            parouSeCancelado();
+            java.util.List<String> vis = wifi.redesVisiveis();
+            if (vis.contains(normal)) {
+                modoSetup = false;
+                break;
+            }
+            if (vis.contains(setup)) {
+                modoSetup = true;
+                break;
+            }
+            if (Instant.now().isAfter(fim)) {
+                throw new IOException("Nem a rede " + normal + " (modo normal) nem a " + setup
+                        + " (modo setup) apareceram. Confira o Device ID, se o mestre " + idMestre
+                        + " está ligado e se o PC está perto dele.");
+            }
+            Thread.sleep(1500);
+        }
+        String ssid = modoSetup ? setup : normal;
+        java.util.function.Supplier<Optional<String>> ipDoPc = modoSetup ? envio::ipDoPc : envio::ipDoPcNoMestre;
+        String deQuem = modoSetup ? "do mestre (nenhum endereço 192.168.4.x)" : "do mestre";
+        return naRede(ssid, () -> "Confira se o mestre " + idMestre + " está ligado e se o PC está perto dele.",
+                deQuem, ipDoPc, senha, o, ip -> {
+                    o.etapa("Lendo o sinal das válvulas no mestre" + (modoSetup ? " (modo setup)" : "") + "…");
                     Instant limite = Instant.now().plus(esperaRede.multipliedBy(2));
                     String ultimoErro = "";
                     while (true) {
                         parouSeCancelado();
                         try {
-                            java.util.List<SinalValvula> l = envio.lerSinal(Duration.ofSeconds(5));
+                            java.util.List<SinalValvula> l = modoSetup
+                                    ? envio.lerSinalSetup(Duration.ofSeconds(5))
+                                    : envio.lerSinal(Duration.ofSeconds(5));
                             o.progresso(1.0);
                             return l;
                         } catch (IOException e) {
                             ultimoErro = e.getMessage();
                         }
                         if (Instant.now().isAfter(limite)) {
-                            throw new IOException("O PC entrou na rede " + ssid + ", mas o dashboard não respondeu: " + ultimoErro);
+                            throw new IOException("O PC entrou na rede " + ssid + ", mas a página do mestre não respondeu: " + ultimoErro);
                         }
                         Thread.sleep(1500);
                     }

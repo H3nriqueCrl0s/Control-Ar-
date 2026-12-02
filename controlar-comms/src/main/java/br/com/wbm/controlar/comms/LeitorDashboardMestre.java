@@ -32,7 +32,7 @@ public final class LeitorDashboardMestre {
         return "ControlAr_M" + idMestre;
     }
 
-    /** Rede que o mestre abre quando está em modo setup (sem dashboard de sinal). */
+    /** Rede que o mestre abre quando está em modo setup (página na porta 80, 192.168.4.1). */
     public static String ssidSetup(int idMestre) {
         return "CONTROLADOR_" + idMestre;
     }
@@ -58,11 +58,25 @@ public final class LeitorDashboardMestre {
         return c;
     }
 
+    /** Porta e caminho do ranking quando o mestre está em modo setup. */
+    public static final int PORTA_SETUP = 80;
+    static final String CAMINHO_NORMAL = "/dados_ranking";
+    static final String CAMINHO_SETUP = "/?acao=dados_ranking";
+
     public static List<SinalValvula> ler(List<String> enderecos, int porta, Duration limite) throws IOException {
+        return ler(enderecos, porta, CAMINHO_NORMAL, limite);
+    }
+
+    /** Lê o ranking na página do modo setup (rede CONTROLADOR_&lt;id&gt;). */
+    public static List<SinalValvula> lerSetup(List<String> enderecos, Duration limite) throws IOException {
+        return ler(enderecos, PORTA_SETUP, CAMINHO_SETUP, limite);
+    }
+
+    static List<SinalValvula> ler(List<String> enderecos, int porta, String caminho, Duration limite) throws IOException {
         IOException ultima = null;
         for (String ip : enderecos) {
             try {
-                return ler(URI.create("http://" + ip + ":" + porta), limite);
+                return ler(URI.create("http://" + ip + ":" + porta), caminho, limite);
             } catch (IOException e) {
                 ultima = new IOException(ip + ": " + e.getMessage(), e);
             }
@@ -71,7 +85,11 @@ public final class LeitorDashboardMestre {
     }
 
     static List<SinalValvula> ler(URI base, Duration limite) throws IOException {
-        HttpURLConnection c = (HttpURLConnection) base.resolve("/dados_ranking").toURL().openConnection(Proxy.NO_PROXY);
+        return ler(base, CAMINHO_NORMAL, limite);
+    }
+
+    static List<SinalValvula> ler(URI base, String caminho, Duration limite) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) base.resolve(caminho).toURL().openConnection(Proxy.NO_PROXY);
         c.setConnectTimeout((int) limite.toMillis());
         c.setReadTimeout((int) Math.max(limite.toMillis(), 8000));
         try {

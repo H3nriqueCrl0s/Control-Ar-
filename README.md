@@ -116,9 +116,11 @@ Os valores ficam guardados entre aberturas do app. Esses dados não passam pelo 
 
 O sinal (qualidade, RSSI e SNR) não passa pelo Modbus; o mestre só mostra no dashboard web. O botão
 **📶 Atualizar sinal**, no topo dos cards, entra na rede Wi-Fi `ControlAr_M<ID>` do mestre (modo normal,
-sem reiniciar), lê `/dados_ranking` na porta 8082 e volta para o Wi-Fi de antes. Cada card mostra o ID da
+sem reiniciar), lê `/dados_ranking` na porta 8082 e volta para o Wi-Fi de antes. Se o mestre estiver
+em modo setup, só aparece a rede `CONTROLADOR_<ID>`; aí o app lê a mesma tabela em
+`http://192.168.4.1/?acao=dados_ranking`. Cada card mostra o ID da
 válvula no mestre e a classificação do dashboard (MUITO BOA/BOA em verde, RAZOÁVEL em amarelo, RUIM em
-vermelho), com RSSI, SNR e a hora. A senha da rede do mestre é digitada uma vez em Configurações.
+vermelho), com RSSI, SNR e a hora. A senha da rede do mestre já vem preenchida (pode ser trocada em Configurações).
 Fora do Windows (ou com `-Dcontrolar.firmware.simulado=true`) o Wi-Fi e o envio são simulados.
 
 ## Instalador Windows

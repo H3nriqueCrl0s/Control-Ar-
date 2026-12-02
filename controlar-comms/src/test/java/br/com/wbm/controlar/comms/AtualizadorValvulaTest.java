@@ -139,12 +139,32 @@ class AtualizadorValvulaTest {
     }
 
     @Test
-    void avisaQuandoOMestreEstaEmModoSetup() {
+    void leSinalNaRedeDoModoSetupQuandoSoElaAparece() throws Exception {
         var w = new WifiFalso();
         w.visiveis.add("CONTROLADOR_120");
-        var a = new AtualizadorValvula(w, new EnvioFalso(), Duration.ofMillis(100));
-        IOException ex = assertThrows(IOException.class, () -> a.lerSinal(120, "s", MUDO));
-        assertTrue(ex.getMessage().contains("MODO SETUP"), ex.getMessage());
+        EnvioFalso e = new EnvioFalso() {
+            @Override
+            public java.util.List<br.com.wbm.controlar.core.SinalValvula> lerSinalSetup(Duration limite) {
+                return br.com.wbm.controlar.core.SinalValvula.lerJson("[{\"id\":5,\"qTxtGeral\":\"RUIM\"}]", java.time.Instant.now());
+            }
+        };
+        var l = new AtualizadorValvula(w, e, Duration.ofSeconds(1)).lerSinal(120, "s", MUDO);
+        assertEquals(5, l.getFirst().id());
+        assertEquals(List.of("conectar CONTROLADOR_120 s", "voltar Fabrica", "esquecer CONTROLADOR_120"), w.acoes);
+    }
+
+    @Test
+    void preferePaginaDoModoNormal() throws Exception {
+        var w = new WifiFalso();
+        w.visiveis.add("CONTROLADOR_120");
+        w.visiveis.add("ControlAr_M120");
+        new AtualizadorValvula(w, new EnvioFalso() {
+            @Override
+            public java.util.List<br.com.wbm.controlar.core.SinalValvula> lerSinal(Duration limite) {
+                return List.of();
+            }
+        }, Duration.ofSeconds(1)).lerSinal(120, "s", MUDO);
+        assertEquals("conectar ControlAr_M120 s", w.acoes.getFirst());
     }
 
     @Test
