@@ -32,6 +32,11 @@ public final class LeitorDashboardMestre {
         return "ControlAr_M" + idMestre;
     }
 
+    /** Rede que o mestre abre quando está em modo setup (sem dashboard de sinal). */
+    public static String ssidSetup(int idMestre) {
+        return "CONTROLADOR_" + idMestre;
+    }
+
     /** Endereços 10.x.y.1 candidatos a partir dos IPs 10.x.y.z que o PC tem. */
     public static List<String> candidatos() {
         List<String> c = new ArrayList<>();

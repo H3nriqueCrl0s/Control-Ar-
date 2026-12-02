@@ -139,6 +139,15 @@ class AtualizadorValvulaTest {
     }
 
     @Test
+    void avisaQuandoOMestreEstaEmModoSetup() {
+        var w = new WifiFalso();
+        w.visiveis.add("CONTROLADOR_120");
+        var a = new AtualizadorValvula(w, new EnvioFalso(), Duration.ofMillis(100));
+        IOException ex = assertThrows(IOException.class, () -> a.lerSinal(120, "s", MUDO));
+        assertTrue(ex.getMessage().contains("MODO SETUP"), ex.getMessage());
+    }
+
+    @Test
     void naoEnviaArquivoInvalido(@TempDir Path dir) throws Exception {
         Path f = dir.resolve("firmware.bin");
         Files.write(f, new byte[]{(byte) 0xE9});

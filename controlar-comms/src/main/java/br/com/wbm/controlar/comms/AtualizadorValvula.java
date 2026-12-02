@@ -185,7 +185,7 @@ public final class AtualizadorValvula {
      */
     private <T> T naRedeDaValvula(int valvula, String senha, Ouvinte o, NaRede<T> acao)
             throws IOException, InterruptedException {
-        return naRede(ssid(valvula), "Confira se a válvula " + valvula + " está em modo setup e se o PC está perto dela.",
+        return naRede(ssid(valvula), () -> "Confira se a válvula " + valvula + " está em modo setup e se o PC está perto dela.",
                 "da válvula (nenhum endereço 192.168.4.x)", envio::ipDoPc, senha, o, acao);
     }
 
@@ -193,7 +193,17 @@ public final class AtualizadorValvula {
     public java.util.List<SinalValvula> lerSinal(int idMestre, String senha, Ouvinte o)
             throws IOException, InterruptedException {
         String ssid = LeitorDashboardMestre.ssid(idMestre);
-        return naRede(ssid, "Confira se o mestre " + idMestre + " está ligado, no modo normal, e se o PC está perto dele.",
+        String redeSetup = LeitorDashboardMestre.ssidSetup(idMestre);
+        java.util.function.Supplier<String> dica = () -> {
+            try {
+                if (wifi.redesVisiveis().contains(redeSetup)) {
+                    return "O mestre " + idMestre + " está em MODO SETUP (aparece a rede " + redeSetup
+                            + "). O sinal das válvulas só existe no modo normal: volte o mestre para o modo normal e tente de novo.";
+                }
+            } catch (IOException ignorada) { }
+            return "Confira se o mestre " + idMestre + " está ligado, no modo normal, e se o PC está perto dele.";
+        };
+        return naRede(ssid, dica,
                 "do mestre", envio::ipDoPcNoMestre, senha, o, ip -> {
                     o.etapa("Lendo o sinal das válvulas no dashboard do mestre…");
                     Instant limite = Instant.now().plus(esperaRede.multipliedBy(2));
@@ -215,7 +225,7 @@ public final class AtualizadorValvula {
                 });
     }
 
-    private <T> T naRede(String ssid, String dicaRede, String deQuem, java.util.function.Supplier<Optional<String>> ipDoPc,
+    private <T> T naRede(String ssid, java.util.function.Supplier<String> dicaRede, String deQuem, java.util.function.Supplier<Optional<String>> ipDoPc,
                          String senha, Ouvinte o, NaRede<T> acao) throws IOException, InterruptedException {
         cancelado.set(false);
         Optional<String> anterior = wifi.redeAtual().filter(r -> !r.equals(ssid));
@@ -225,7 +235,7 @@ public final class AtualizadorValvula {
         while (!wifi.redesVisiveis().contains(ssid)) {
             parouSeCancelado();
             if (Instant.now().isAfter(fim)) {
-                throw new IOException("A rede " + ssid + " não apareceu. " + dicaRede);
+                throw new IOException("A rede " + ssid + " não apareceu. " + dicaRede.get());
             }
             Thread.sleep(1500);
         }
