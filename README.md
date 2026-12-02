@@ -123,6 +123,13 @@ válvula no mestre e a classificação do dashboard (MUITO BOA/BOA em verde, RAZ
 vermelho), com RSSI, SNR e a hora. A senha da rede do mestre já vem preenchida (pode ser trocada em Configurações).
 Fora do Windows (ou com `-Dcontrolar.firmware.simulado=true`) o Wi-Fi e o envio são simulados.
 
+### Modo setup de todas as válvulas
+
+Na aba Firmware, **Enviar modo setup a todas** usa o botão ENVIAR MODO SETUP da página do mestre
+(`http://192.168.4.1/?acao=setup`, rede `CONTROLADOR_<ID>`): o mestre manda todas as válvulas cadastradas para
+modo setup. **Retirar modo setup** usa `?acao=retirarSetup`. O app pede confirmação, entra no Wi-Fi do mestre,
+confere o estado na tela de registradores e volta para a rede de antes. Só funciona com o mestre em modo setup.
+
 ## Instalador Windows
 
 O operador não precisa instalar Java: o instalador traz o runtime junto.

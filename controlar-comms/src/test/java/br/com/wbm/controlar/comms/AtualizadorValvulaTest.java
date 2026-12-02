@@ -168,6 +168,33 @@ class AtualizadorValvulaTest {
     }
 
     @Test
+    void mandaValvulasParaSetupPelaRedeDeSetupDoMestre() throws Exception {
+        var w = new WifiFalso();
+        w.visiveis.add("CONTROLADOR_120");
+        List<Boolean> comandos = new ArrayList<>();
+        var e = new EnvioFalso() {
+            @Override
+            public Optional<Boolean> comandarSetup(boolean ativar, Duration limite) {
+                comandos.add(ativar);
+                return Optional.of(ativar);
+            }
+        };
+        var r = new AtualizadorValvula(w, e, Duration.ofSeconds(1)).comandarSetupValvulas(120, true, "s", MUDO);
+        assertEquals(Optional.of(true), r);
+        assertEquals(List.of(true), comandos);
+        assertEquals(List.of("conectar CONTROLADOR_120 s", "voltar Fabrica", "esquecer CONTROLADOR_120"), w.acoes);
+    }
+
+    @Test
+    void comandoDeSetupAvisaQuandoMestreEstaNoModoNormal() {
+        var w = new WifiFalso();
+        w.visiveis.add("ControlAr_M120");
+        var a = new AtualizadorValvula(w, new EnvioFalso(), Duration.ofMillis(100));
+        IOException ex = assertThrows(IOException.class, () -> a.comandarSetupValvulas(120, true, "s", MUDO));
+        assertTrue(ex.getMessage().contains("modo normal"), ex.getMessage());
+    }
+
+    @Test
     void naoEnviaArquivoInvalido(@TempDir Path dir) throws Exception {
         Path f = dir.resolve("firmware.bin");
         Files.write(f, new byte[]{(byte) 0xE9});

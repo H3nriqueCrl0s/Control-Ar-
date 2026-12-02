@@ -108,6 +108,9 @@ public final class JanelaPrincipal extends Application {
     /** Último sinal lido no dashboard do mestre, por número da válvula. */
     private final Map<Integer, br.com.wbm.controlar.core.SinalValvula> sinais = new HashMap<>();
     final Button atualizarSinal = new Button("📶  Atualizar sinal");
+    final Button enviarSetupTodas = new Button("Enviar modo setup a todas");
+    final Button retirarSetupTodas = new Button("Retirar modo setup");
+    final Label estadoSetupTodas = new Label("O mestre precisa estar em modo setup (rede CONTROLADOR_<ID>).");
     /** Ciclos lidos de cada válvula pelo Wi-Fi; guardados entre aberturas do app. */
     private final Map<Integer, br.com.wbm.controlar.core.InfoValvulaWifi> ciclosLidos = carregarCiclos();
     private FonteSimulada simulador;
@@ -287,7 +290,21 @@ public final class JanelaPrincipal extends Application {
                 },
                 Boolean.getBoolean("controlar.firmware.simulado"), this::registrarCiclos);
         firmware.definirQuantidade(quantidade.getValue());
-        VBox conteudoFw = new VBox(14, paginaFw, firmware);
+        enviarSetupTodas.getStyleClass().add("botao-acento");
+        retirarSetupTodas.getStyleClass().add("botao-tema");
+        enviarSetupTodas.setOnAction(e -> comandarSetupTodas(true));
+        retirarSetupTodas.setOnAction(e -> comandarSetupTodas(false));
+        estadoSetupTodas.setWrapText(true);
+        estadoSetupTodas.getStyleClass().add("rotulo-campo");
+        Label explicaSetup = new Label("Usa o botão ENVIAR MODO SETUP da página do mestre: ele manda todas as válvulas "
+                + "cadastradas para modo setup, e cada uma abre a rede VALVULA_<n> para atualizar o firmware ou ler os ciclos. "
+                + "O app entra no Wi-Fi do mestre, envia e volta para a rede de antes.");
+        explicaSetup.setWrapText(true);
+        explicaSetup.getStyleClass().add("config-dica");
+        VBox paginaSetup = new VBox(10, titulo("Modo setup das válvulas (pelo mestre)"), explicaSetup,
+                new HBox(10, enviarSetupTodas, retirarSetupTodas), estadoSetupTodas);
+        paginaSetup.getStyleClass().add("painel");
+        VBox conteudoFw = new VBox(14, paginaFw, paginaSetup, firmware);
         conteudoFw.setPadding(new Insets(16));
         javafx.scene.control.ScrollPane envoltoFw = new javafx.scene.control.ScrollPane(conteudoFw);
         envoltoFw.setFitToWidth(true);
@@ -484,6 +501,94 @@ public final class JanelaPrincipal extends Application {
                     if (sv.nivel() == br.com.wbm.controlar.core.SinalValvula.Nivel.RUIM) {
                         log.registrar(sv.id(), "Sinal ruim", sv.resumo(), LogEventos.Tipo.ALERTA);
                     }
+                }
+            });
+        });
+    }
+
+    /** Pelo Wi-Fi do mestre em modo setup, manda (ou retira) todas as válvulas cadastradas para modo setup. */
+    void comandarSetupTodas(boolean ativar) {
+        String senha = configuracao.senhaMestre.getText();
+        boolean simulado = Boolean.getBoolean("controlar.firmware.simulado")
+                || !System.getProperty("os.name", "").toLowerCase().contains("win");
+        int id;
+        try {
+            id = servico != null && cfgAtual != null ? cfgAtual.deviceId() : Integer.parseInt(deviceId.getText().strip());
+        } catch (NumberFormatException e) {
+            erro("Device ID inválido", "Preencha o Device ID do mestre.");
+            return;
+        }
+        String texto = ativar
+                ? "Mandar TODAS as válvulas cadastradas no mestre " + id + " para modo setup?\n\n"
+                  + "Elas param de operar normalmente e abrem a rede VALVULA_<n> até você retirar o modo setup.\n"
+                  + "O app vai entrar na rede CONTROLADOR_" + id + " por alguns segundos e depois voltar."
+                : "Retirar o modo setup de todas as válvulas do mestre " + id + "?\n\n"
+                  + "Elas voltam para o setpoint de antes.";
+        ButtonType enviarBt = new ButtonType(ativar ? "Enviar modo setup" : "Retirar", javafx.scene.control.ButtonBar.ButtonData.OK_DONE);
+        ButtonType cancelarBt = new ButtonType("Cancelar", javafx.scene.control.ButtonBar.ButtonData.CANCEL_CLOSE);
+        Alert confirma = new Alert(Alert.AlertType.CONFIRMATION, texto, enviarBt, cancelarBt);
+        confirma.setHeaderText(ativar ? "Confirmar modo setup de todas as válvulas" : "Confirmar retirada do modo setup");
+        confirma.initOwner(cena.getWindow());
+        Tema.aplicar(confirma);
+        if (confirma.showAndWait().orElse(cancelarBt) != enviarBt) {
+            return;
+        }
+        br.com.wbm.controlar.comms.RedeWifi wifi = simulado ? new br.com.wbm.controlar.comms.RedeWifiSimulada()
+                : br.com.wbm.controlar.comms.RedeWifi.doSistema();
+        var cmd = new br.com.wbm.controlar.comms.AtualizadorValvula(wifi,
+                simulado ? br.com.wbm.controlar.comms.AtualizadorValvula.envioSimulado()
+                        : br.com.wbm.controlar.comms.AtualizadorValvula.ENVIO_REAL,
+                java.time.Duration.ofSeconds(25));
+        enviarSetupTodas.setDisable(true);
+        retirarSetupTodas.setDisable(true);
+        String acao = ativar ? "Modo setup enviado a todas as válvulas" : "Modo setup retirado das válvulas";
+        log.registrar(null, ativar ? "Enviando modo setup às válvulas" : "Retirando modo setup das válvulas",
+                "CONTROLADOR_" + id, LogEventos.Tipo.INFO);
+        var ouvinte = new br.com.wbm.controlar.comms.AtualizadorValvula.Ouvinte() {
+            @Override
+            public void etapa(String t) {
+                Platform.runLater(() -> estadoSetupTodas.setText(t));
+            }
+
+            @Override
+            public void progresso(double f) {
+            }
+        };
+        Thread.ofVirtual().start(() -> {
+            java.util.Optional<Boolean> estado = null;
+            String falha = null;
+            try {
+                estado = cmd.comandarSetupValvulas(id, ativar, senha, ouvinte);
+            } catch (java.io.IOException ex) {
+                falha = ex.getMessage();
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                falha = "Interrompido.";
+            }
+            var est = estado;
+            String ff = falha;
+            Platform.runLater(() -> {
+                enviarSetupTodas.setDisable(false);
+                retirarSetupTodas.setDisable(false);
+                String hora = java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"));
+                if (est == null) {
+                    estadoSetupTodas.setText("Falhou às " + hora + ": " + ff);
+                    log.registrar(null, "Falha no comando de modo setup: " + ff, null, LogEventos.Tipo.ERRO);
+                    erro("Não consegui enviar o comando", ff);
+                    return;
+                }
+                if (est.isEmpty()) {
+                    estadoSetupTodas.setText("Comando enviado às " + hora + ", mas o mestre não confirmou na página. Confira no mestre.");
+                    log.registrar(null, acao + " (sem confirmação)", "mestre " + id, LogEventos.Tipo.ALERTA);
+                } else if (est.get() == ativar) {
+                    estadoSetupTodas.setText(acao + " às " + hora + " (confirmado pelo mestre).");
+                    log.registrar(null, acao, "mestre " + id, LogEventos.Tipo.OK);
+                } else {
+                    String msg = ativar
+                            ? "O mestre não ativou o modo setup (nenhuma válvula válida cadastrada ou sincronização pendente)."
+                            : "O mestre ainda mostra o modo setup ativo.";
+                    estadoSetupTodas.setText(msg + " " + hora);
+                    log.registrar(null, msg, "mestre " + id, LogEventos.Tipo.ALERTA);
                 }
             });
         });

@@ -17,7 +17,7 @@ public final class RedeWifiSimulada implements RedeWifi {
     @Override
     public List<String> redesVisiveis() {
         return java.util.stream.Stream.concat(IntStream.rangeClosed(1, 20).mapToObj(n -> "VALVULA_" + n),
-                IntStream.of(101, 201).mapToObj(n -> "ControlAr_M" + n)).toList();
+                java.util.stream.Stream.of("ControlAr_M101", "ControlAr_M201", "CONTROLADOR_120")).toList();
     }
 
     @Override

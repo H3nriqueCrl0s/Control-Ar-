@@ -55,6 +55,11 @@ public final class AtualizadorValvula {
             return lerSinal(limite);
         }
 
+        /** Manda o mestre (em modo setup) ativar ou retirar o modo setup de todas as válvulas. */
+        default Optional<Boolean> comandarSetup(boolean ativar, Duration limite) throws IOException {
+            throw new IOException("Comando de modo setup não disponível.");
+        }
+
         EnvioFirmware.Resultado enviar(URI base, ArquivoFirmware arquivo, Ouvinte ouvinte, AtomicBoolean cancelado)
                 throws IOException;
     }
@@ -94,6 +99,11 @@ public final class AtualizadorValvula {
         @Override
         public java.util.List<SinalValvula> lerSinalSetup(Duration limite) throws IOException {
             return LeitorDashboardMestre.lerSetup(EnvioFirmware.ENDERECOS, limite);
+        }
+
+        @Override
+        public Optional<Boolean> comandarSetup(boolean ativar, Duration limite) throws IOException {
+            return ComandoSetupMestre.enviar(ativar, EnvioFirmware.ENDERECOS, limite);
         }
 
         @Override
@@ -256,6 +266,31 @@ public final class AtualizadorValvula {
                 });
     }
 
+    /**
+     * Usa o botão do mestre para pôr (ou tirar) todas as válvulas cadastradas em modo setup.
+     * Só funciona com o mestre em modo setup (rede CONTROLADOR_&lt;id&gt;).
+     */
+    public Optional<Boolean> comandarSetupValvulas(int idMestre, boolean ativar, String senha, Ouvinte o)
+            throws IOException, InterruptedException {
+        String setup = LeitorDashboardMestre.ssidSetup(idMestre);
+        String normal = LeitorDashboardMestre.ssid(idMestre);
+        return naRede(setup, () -> {
+                    try {
+                        if (wifi.redesVisiveis().contains(normal)) {
+                            return "O mestre " + idMestre + " está no modo normal (rede " + normal
+                                    + "). Esse comando só existe com o mestre em modo setup.";
+                        }
+                    } catch (IOException ignorada) { }
+                    return "Confira o Device ID, se o mestre " + idMestre + " está em modo setup e se o PC está perto dele.";
+                },
+                "do mestre (nenhum endereço 192.168.4.x)", envio::ipDoPc, senha, o, ip -> {
+                    o.etapa(ativar ? "Mandando as válvulas para modo setup…" : "Retirando o modo setup das válvulas…");
+                    Optional<Boolean> estado = envio.comandarSetup(ativar, Duration.ofSeconds(6));
+                    o.progresso(1.0);
+                    return estado;
+                });
+    }
+
     private <T> T naRede(String ssid, java.util.function.Supplier<String> dicaRede, String deQuem, java.util.function.Supplier<Optional<String>> ipDoPc,
                          String senha, Ouvinte o, NaRede<T> acao) throws IOException, InterruptedException {
         cancelado.set(false);
@@ -339,6 +374,11 @@ public final class AtualizadorValvula {
             @Override
             public Optional<InfoValvulaWifi> lerInfo(int valvula, Duration limite) {
                 return Optional.of(new InfoValvulaWifi(valvula, 1000L + valvula * 137L, "V4.3 (simulada)", Instant.now(), valvula));
+            }
+
+            @Override
+            public Optional<Boolean> comandarSetup(boolean ativar, Duration limite) {
+                return Optional.of(ativar);
             }
 
             @Override
