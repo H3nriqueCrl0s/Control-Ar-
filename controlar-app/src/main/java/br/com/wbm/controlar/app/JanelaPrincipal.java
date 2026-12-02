@@ -685,7 +685,7 @@ public final class JanelaPrincipal extends Application {
         for (int no = 1; no <= n; no++) {
             int este = no;
             CardValvula card = new CardValvula(no, series.get(no), s -> series.put(este, s), c -> selecionar(c.no()));
-            card.mostrarCiclos(ciclosLidos.get(no));
+            card.mostrarCiclos(servico != null ? ciclosLidos.get(no) : null);
             card.mostrarSinal(sinais.get(no));
             cards.add(card);
         }
@@ -711,6 +711,8 @@ public final class JanelaPrincipal extends Application {
             // Sinal e ID lidos no Wi-Fi do mestre também zeram: só valem enquanto conectado a ele.
             sinais.clear();
             cards.forEach(c -> c.mostrarSinal(null));
+            // Ciclos ficam guardados, mas só aparecem enquanto conectado.
+            cards.forEach(c -> c.mostrarCiclos(null));
             anteriores.clear();
             versoesAtuais = null;
             painelFirmware.mostrar(null);
@@ -776,6 +778,7 @@ public final class JanelaPrincipal extends Application {
         infoValvulas.setText(String.valueOf(quantidade.getValue()));
         log.registrar(null, "Conectando em " + cfg.porta(), "ID " + cfg.deviceId(), LogEventos.Tipo.INFO);
         conectar.setText("Desconectar");
+        cards.forEach(c -> c.mostrarCiclos(ciclosLidos.get(c.no())));
         conectar.getStyleClass().setAll("button", "botao-perigo");
         ciclo.setDisable(false);
         servico.iniciar();
