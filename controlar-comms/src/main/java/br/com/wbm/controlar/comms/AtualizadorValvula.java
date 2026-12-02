@@ -55,6 +55,11 @@ public final class AtualizadorValvula {
             return lerSinal(limite);
         }
 
+        /** Versão do firmware do mestre (cabeçalho do TXT dele); vazio se não deu para ler. */
+        default Optional<String> lerVersaoMestre(boolean modoSetup, Duration limite) {
+            return Optional.empty();
+        }
+
         /** Manda o mestre (em modo setup) ativar ou retirar o modo setup de todas as válvulas. */
         default Optional<Boolean> comandarSetup(boolean ativar, Duration limite) throws IOException {
             throw new IOException("Comando de modo setup não disponível.");
@@ -99,6 +104,12 @@ public final class AtualizadorValvula {
         @Override
         public java.util.List<SinalValvula> lerSinalSetup(Duration limite) throws IOException {
             return LeitorDashboardMestre.lerSetup(EnvioFirmware.ENDERECOS, limite);
+        }
+
+        @Override
+        public Optional<String> lerVersaoMestre(boolean modoSetup, Duration limite) {
+            return LeitorDashboardMestre.lerVersao(modoSetup ? EnvioFirmware.ENDERECOS : LeitorDashboardMestre.candidatos(),
+                    modoSetup, limite);
         }
 
         @Override
@@ -215,6 +226,16 @@ public final class AtualizadorValvula {
      */
     public java.util.List<SinalValvula> lerSinal(int idMestre, String senha, Ouvinte o)
             throws IOException, InterruptedException {
+        return lerMestre(idMestre, senha, o).sinais();
+    }
+
+    /** O que o app lê no Wi-Fi do mestre: sinal das válvulas e versão do firmware dele. */
+    public record LeituraMestre(java.util.List<SinalValvula> sinais, Optional<String> versao, boolean modoSetup) {
+    }
+
+    /** Lê o sinal das válvulas e, na mesma visita à rede do mestre, a versão do firmware dele. */
+    public LeituraMestre lerMestre(int idMestre, String senha, Ouvinte o)
+            throws IOException, InterruptedException {
         String normal = LeitorDashboardMestre.ssid(idMestre);
         String setup = LeitorDashboardMestre.ssidSetup(idMestre);
         cancelado.set(false);
@@ -253,8 +274,10 @@ public final class AtualizadorValvula {
                             java.util.List<SinalValvula> l = modoSetup
                                     ? envio.lerSinalSetup(Duration.ofSeconds(5))
                                     : envio.lerSinal(Duration.ofSeconds(5));
+                            o.etapa("Lendo a versão do mestre…");
+                            Optional<String> versao = envio.lerVersaoMestre(modoSetup, Duration.ofSeconds(5));
                             o.progresso(1.0);
-                            return l;
+                            return new LeituraMestre(l, versao, modoSetup);
                         } catch (IOException e) {
                             ultimoErro = e.getMessage();
                         }
@@ -379,6 +402,11 @@ public final class AtualizadorValvula {
             @Override
             public Optional<Boolean> comandarSetup(boolean ativar, Duration limite) {
                 return Optional.of(ativar);
+            }
+
+            @Override
+            public Optional<String> lerVersaoMestre(boolean modoSetup, Duration limite) {
+                return Optional.of("V3.1 LoRa&Mesh (11/09/2026)");
             }
 
             @Override

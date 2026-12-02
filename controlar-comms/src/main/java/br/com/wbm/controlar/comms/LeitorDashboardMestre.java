@@ -37,6 +37,56 @@ public final class LeitorDashboardMestre {
         return "CONTROLADOR_" + idMestre;
     }
 
+    /** Linha do cabeçalho do TXT do mestre: "MESTRE: ID 120 | MODO: 1 | FW: V3.1 LoRa&Mesh (11/09/2026) | UPTIME: ...". */
+    private static final java.util.regex.Pattern FW =
+            java.util.regex.Pattern.compile("FW:[ \\t]*([^|\\r\\n]*?)[ \\t]*(?:\\|[^\\r\\n]*)?$", java.util.regex.Pattern.MULTILINE);
+
+    /** Versão do firmware do mestre no cabeçalho do TXT de registradores ("V3.1 LoRa&Mesh (11/09/2026)"). */
+    public static java.util.Optional<String> versaoNoCabecalho(String texto) {
+        var m = FW.matcher(texto);
+        if (!m.find()) {
+            return java.util.Optional.empty();
+        }
+        String v = m.group(1).strip();
+        return v.isEmpty() ? java.util.Optional.empty() : java.util.Optional.of(v);
+    }
+
+    /**
+     * Lê só o começo do TXT de registradores do mestre (modo normal: porta 8082 /exportar_reg_leitura;
+     * modo setup: porta 80 ?acao=exportar_reg_leitura) e devolve a versão do firmware dele.
+     */
+    public static java.util.Optional<String> lerVersao(List<String> enderecos, boolean modoSetup, Duration limite) {
+        int porta = modoSetup ? PORTA_SETUP : PORTA;
+        String caminho = modoSetup ? "/?acao=exportar_reg_leitura" : "/exportar_reg_leitura";
+        for (String ip : enderecos) {
+            try {
+                HttpURLConnection c = (HttpURLConnection) URI.create("http://" + ip + ":" + porta).resolve(caminho)
+                        .toURL().openConnection(Proxy.NO_PROXY);
+                c.setConnectTimeout((int) limite.toMillis());
+                c.setReadTimeout((int) Math.max(limite.toMillis(), 8000));
+                try {
+                    if (c.getResponseCode() != 200) {
+                        continue;
+                    }
+                    try (var r = new java.io.BufferedReader(new java.io.InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8))) {
+                        String linha;
+                        for (int n = 0; n < 15 && (linha = r.readLine()) != null; n++) {
+                            var v = versaoNoCabecalho(linha);
+                            if (v.isPresent()) {
+                                return v;
+                            }
+                        }
+                    }
+                } finally {
+                    c.disconnect();
+                }
+            } catch (IOException | RuntimeException e) {
+                // tenta o próximo endereço
+            }
+        }
+        return java.util.Optional.empty();
+    }
+
     /** Endereços 10.x.y.1 candidatos a partir dos IPs 10.x.y.z que o PC tem. */
     public static List<String> candidatos() {
         List<String> c = new ArrayList<>();

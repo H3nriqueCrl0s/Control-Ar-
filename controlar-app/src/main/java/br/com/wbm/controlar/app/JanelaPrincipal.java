@@ -316,6 +316,7 @@ public final class JanelaPrincipal extends Application {
         tituloVersoes.setText("Versões de firmware · Mestre " + s.numero);
         painelFirmware.definirQuantidade(s.quantidade.getValue());
         painelFirmware.mostrar(s.versoesAtuais);
+        painelFirmware.mostrarVersaoWeb(s.versaoWeb);
         firmware.definirQuantidade(s.quantidade.getValue());
     }
 
@@ -341,12 +342,14 @@ public final class JanelaPrincipal extends Application {
         mestreFw.setValue(escolhido);
         if (s == ativa) {
             painelFirmware.mostrar(s.versoesAtuais);
+            painelFirmware.mostrarVersaoWeb(s.versaoWeb);
         }
     }
 
     void aoLerFirmware(SessaoMestre s) {
         if (s == ativa) {
             painelFirmware.mostrar(s.versoesAtuais);
+            painelFirmware.mostrarVersaoWeb(s.versaoWeb);
         }
     }
 

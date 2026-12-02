@@ -123,6 +123,14 @@ final class PainelFirmware extends VBox {
         mostrar(ultimas);
     }
 
+    /** Versão lida da página do mestre pelo Wi-Fi: vale quando o Modbus não informa a versão. */
+    void mostrarVersaoWeb(String versaoWeb) {
+        boolean modbusSemVersao = ultimas == null || !ultimas.suportado() || ultimas.versaoMestre() <= 0;
+        if (versaoWeb != null && modbusSemVersao) {
+            versaoMestre.setText(versaoWeb + " (pelo Wi-Fi)");
+        }
+    }
+
     /** Nulo = desconectado / ainda não lido. */
     void mostrar(VersoesFirmware v) {
         ultimas = v;

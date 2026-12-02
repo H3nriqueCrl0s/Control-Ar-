@@ -95,6 +95,9 @@ final class SessaoMestre {
     private Map<Integer, InfoValvulaWifi> ciclosLidos = new HashMap<>();
     private int idDosCiclos = -1;
     ServicoLeitura servico;
+    /** Versão do firmware do mestre lida na página dele pelo Wi-Fi (com o sinal). */
+    String versaoWeb;
+    java.time.LocalTime versaoWebEm;
     FonteSimulada simulador;
     private String detalheConexao = "";
     ConfiguracaoSerial cfgAtual;
@@ -417,9 +420,12 @@ final class SessaoMestre {
         };
         Thread.ofVirtual().start(() -> {
             List<SinalValvula> lidos = null;
+            java.util.Optional<String> versaoLida = java.util.Optional.empty();
             String falha = null;
             try {
-                lidos = leitor.lerSinal(id, senha, ouvinte);
+                var leitura = leitor.lerMestre(id, senha, ouvinte);
+                lidos = leitura.sinais();
+                versaoLida = leitura.versao();
             } catch (IOException ex) {
                 falha = ex.getMessage();
             } catch (InterruptedException ex) {
@@ -429,9 +435,19 @@ final class SessaoMestre {
                 j.liberarWifi();
             }
             var fl = lidos;
+            var fv = versaoLida;
             String ff = falha;
             Platform.runLater(() -> {
                 atualizarSinal.setText(textoBotao);
+                fv.ifPresent(v -> {
+                    if (!v.equals(versaoWeb)) {
+                        log.registrar(null, "Versão do mestre (pelo Wi-Fi)", v, LogEventos.Tipo.INFO);
+                    }
+                    versaoWeb = v;
+                    versaoWebEm = java.time.LocalTime.now();
+                    atualizarInfoFirmware();
+                    j.aoLerFirmware(this);
+                });
                 atualizarSinal.setDisable(false);
                 if (fl == null) {
                     log.registrar(null, "Falha ao ler o sinal: " + ff, null, LogEventos.Tipo.ERRO);
@@ -538,6 +554,8 @@ final class SessaoMestre {
             cards.forEach(c -> c.mostrarCiclos(null));
             anteriores.clear();
             versoesAtuais = null;
+            versaoWeb = null;
+            versaoWebEm = null;
             infoFirmware.setText("-");
             habilitarCampos(true);
             conectar.setText("Conectar");
@@ -716,6 +734,7 @@ final class SessaoMestre {
         int n = cards.size();
         if (!v.suportado()) {
             infoFirmware.setText("mestre sem suporte");
+            atualizarInfoFirmware();
             if (antes == null) {
                 log.registrar(null, "O firmware do mestre não informa as versões", "30300–30370", LogEventos.Tipo.INFO);
             }
@@ -723,6 +742,7 @@ final class SessaoMestre {
         }
         int antigas = v.contar(VersoesFirmware.Status.DESATUALIZADA, n);
         infoFirmware.setText("mestre " + v.versaoMestreTexto() + (antigas > 0 ? " · " + antigas + " válvula(s) desatualizada(s)" : ""));
+        atualizarInfoFirmware();
         if (antes == null || !antes.suportado()) {
             log.registrar(null, "Versões de firmware lidas", "mestre " + v.versaoMestreTexto() + " · "
                     + antigas + " desatualizada(s)", antigas > 0 ? LogEventos.Tipo.ALERTA : LogEventos.Tipo.OK);
@@ -737,6 +757,19 @@ final class SessaoMestre {
                 log.registrar(val.no(), "Nova versão de firmware", val.versaoTexto(),
                         v.status(val) == VersoesFirmware.Status.DESATUALIZADA ? LogEventos.Tipo.ALERTA : LogEventos.Tipo.OK);
             }
+        }
+    }
+
+    /** Quando o Modbus não informa a versão do mestre, mostra a lida pelo Wi-Fi. */
+    private void atualizarInfoFirmware() {
+        if (versaoWeb == null || servico == null) {
+            return;
+        }
+        VersoesFirmware v = versoesAtuais;
+        if (v == null || !v.suportado() || v.versaoMestre() <= 0) {
+            String hora = versaoWebEm == null ? "" : " · " + versaoWebEm.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"));
+            infoFirmware.setText(versaoWeb + hora);
+            infoFirmware.setTooltip(new javafx.scene.control.Tooltip("Lida na página do mestre pelo Wi-Fi (botão Atualizar sinal)."));
         }
     }
 
