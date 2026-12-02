@@ -38,6 +38,8 @@ final class PainelConfiguracao extends ScrollPane {
     final ComboBox<FuncaoLeitura> funcao = new ComboBox<>();
     /** Senha da rede Wi-Fi ControlAr_M&lt;ID&gt; do mestre (a mesma usada para abrir o dashboard pelo celular). */
     final javafx.scene.control.PasswordField senhaMestre = new javafx.scene.control.PasswordField();
+    /** Senha padrão da rede do mestre, informada pelo operador (a mesma do modo setup da válvula). */
+    static final String SENHA_MESTRE_PADRAO = PainelAtualizacaoFirmware.SENHA_PADRAO;
     final CheckBox mestreDesligado = new CheckBox("Simular mestre desligado (todas as leituras dão timeout)");
     final Slider falhas = new Slider(0, 50, 3);
     private final Button restaurar = new Button("Restaurar padrão");
@@ -107,7 +109,7 @@ final class PainelConfiguracao extends ScrollPane {
                 titulo("Comunicação serial"), serial, botoes,
                 titulo("Wi-Fi do mestre (sinal das válvulas)"),
                 dica("O botão \"Atualizar sinal\" entra na rede ControlAr_M<ID> do mestre e lê o dashboard dele. "
-                        + "Digite aqui a senha dessa rede (a mesma usada para abrir o dashboard). Ela fica salva neste PC."),
+                        + "Já vem com a senha padrão; só mude se o mestre usar outra. Ela fica salva neste PC."),
                 wifiMestre,
                 titulo("Simulador"), dica("Só vale quando a porta é \"Simulador\". Muda na hora, sem desconectar."), simulador,
                 titulo("Mapa de registradores"), dica("Para trocar, edite registradores.properties (veja o README)."), infoMapa);
@@ -119,9 +121,11 @@ final class PainelConfiguracao extends ScrollPane {
 
     private static String lerSenhaMestre() {
         try {
-            return java.util.prefs.Preferences.userNodeForPackage(PainelConfiguracao.class).get("senhaWifiMestre", "");
+            String s = java.util.prefs.Preferences.userNodeForPackage(PainelConfiguracao.class)
+                    .get("senhaWifiMestre", SENHA_MESTRE_PADRAO);
+            return s.isBlank() ? SENHA_MESTRE_PADRAO : s;
         } catch (RuntimeException e) {
-            return "";
+            return SENHA_MESTRE_PADRAO;
         }
     }
 
