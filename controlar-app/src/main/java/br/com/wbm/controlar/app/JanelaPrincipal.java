@@ -708,6 +708,9 @@ public final class JanelaPrincipal extends Application {
             servico = null;
             simulador = null;
             cards.forEach(CardValvula::limpar);
+            // Sinal e ID lidos no Wi-Fi do mestre também zeram: só valem enquanto conectado a ele.
+            sinais.clear();
+            cards.forEach(c -> c.mostrarSinal(null));
             anteriores.clear();
             versoesAtuais = null;
             painelFirmware.mostrar(null);
