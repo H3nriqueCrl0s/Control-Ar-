@@ -111,6 +111,14 @@ Cada tentativa vai para o log de eventos e para `atualizacoes_firmware.txt` na p
 baixa o relatório `/?acao=baixar_logs` (porta 80) e tira dele `CICLOS TOTAIS` e `VERSAO FIRMWARE`. O card
 mostra os ciclos com a data da leitura e, quando o mestre não informa a versão, a versão lida da válvula.
 Os valores ficam guardados entre aberturas do app. Esses dados não passam pelo LoRa nem pelo mestre.
+
+## Sinal das válvulas (botão "Atualizar sinal")
+
+O sinal (qualidade, RSSI e SNR) não passa pelo Modbus; o mestre só mostra no dashboard web. O botão
+**📶 Atualizar sinal**, no topo dos cards, entra na rede Wi-Fi `ControlAr_M<ID>` do mestre (modo normal,
+sem reiniciar), lê `/dados_ranking` na porta 8082 e volta para o Wi-Fi de antes. Cada card mostra o ID da
+válvula no mestre e a classificação do dashboard (MUITO BOA/BOA em verde, RAZOÁVEL em amarelo, RUIM em
+vermelho), com RSSI, SNR e a hora. A senha da rede do mestre é digitada uma vez em Configurações.
 Fora do Windows (ou com `-Dcontrolar.firmware.simulado=true`) o Wi-Fi e o envio são simulados.
 
 ## Instalador Windows

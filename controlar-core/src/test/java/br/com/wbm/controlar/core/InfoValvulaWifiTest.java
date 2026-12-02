@@ -25,6 +25,9 @@ class InfoValvulaWifiTest {
         assertEquals(12345, i.ciclos());
         assertEquals("V4.3 (BUILD 26112903)", i.versao());
         assertEquals(t, i.lidoEm());
+        assertEquals(7, i.idNaValvula());
+        assertFalse(i.idDiferente());
+        assertTrue(InfoValvulaWifi.ler(3, RELATORIO, t).orElseThrow().idDiferente());
     }
 
     @Test
@@ -40,5 +43,8 @@ class InfoValvulaWifiTest {
         assertEquals(i.lidoEm(), c.lidoEm());
         assertEquals("V4.3, teste", c.versao());
         assertTrue(InfoValvulaWifi.carregar(3, "lixo").isEmpty());
+        InfoValvulaWifi comId = new InfoValvulaWifi(3, 5, "V4", Instant.parse("2026-12-01T17:30:00Z"), 9);
+        assertEquals(9, InfoValvulaWifi.carregar(3, comId.gravar()).orElseThrow().idNaValvula());
+        assertEquals(42, InfoValvulaWifi.carregar(3, "42;2026-12-01T17:30:00Z;V4.3").orElseThrow().ciclos());
     }
 }

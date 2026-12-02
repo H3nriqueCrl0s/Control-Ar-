@@ -107,6 +107,7 @@
 .card-no-ciclo .card-serie { -fx-text-fill: -c-acento; -fx-font-weight: bold; }
 .card-serie { -fx-font-size: 12px; -fx-padding: 2 4 2 4; -fx-alignment: center; }
 .serie-incompleta { -fx-border-color: -c-manual; -fx-border-radius: 3; }
+.card-sinal { -fx-font-weight: bold; -fx-font-size: 12px; }
 .card-comando { -fx-font-size: 11px; }
 .comando-ok { -fx-text-fill: -c-acento; -fx-font-weight: bold; }
 .comando-falha { -fx-text-fill: -c-erro; -fx-font-weight: bold; }

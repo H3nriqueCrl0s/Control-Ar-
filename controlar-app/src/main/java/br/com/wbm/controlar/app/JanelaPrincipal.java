@@ -105,6 +105,9 @@ public final class JanelaPrincipal extends Application {
     private MapaRegistradores mapa;
     private ServicoLeitura servico;
     PainelAtualizacaoFirmware firmware;
+    /** Último sinal lido no dashboard do mestre, por número da válvula. */
+    private final Map<Integer, br.com.wbm.controlar.core.SinalValvula> sinais = new HashMap<>();
+    final Button atualizarSinal = new Button("📶  Atualizar sinal");
     /** Ciclos lidos de cada válvula pelo Wi-Fi; guardados entre aberturas do app. */
     private final Map<Integer, br.com.wbm.controlar.core.InfoValvulaWifi> ciclosLidos = carregarCiclos();
     private FonteSimulada simulador;
@@ -230,7 +233,12 @@ public final class JanelaPrincipal extends Application {
         HBox.setHgrow(espacoV, Priority.ALWAYS);
         botaoPaineis.getStyleClass().add("botao-tema");
         botaoPaineis.setMinWidth(Region.USE_PREF_SIZE);
-        HBox topoValvulas = new HBox(10, titulo("Válvulas"), espacoV, legenda, botaoPaineis);
+        atualizarSinal.getStyleClass().add("botao-tema");
+        atualizarSinal.setMinWidth(Region.USE_PREF_SIZE);
+        atualizarSinal.setTooltip(new javafx.scene.control.Tooltip(
+                "Entra na rede Wi-Fi ControlAr_M<ID> do mestre, lê o sinal de cada válvula no dashboard e volta para o Wi-Fi de antes."));
+        atualizarSinal.setOnAction(e -> atualizarSinal());
+        HBox topoValvulas = new HBox(10, titulo("Válvulas"), espacoV, legenda, atualizarSinal, botaoPaineis);
         topoValvulas.setAlignment(Pos.CENTER_LEFT);
         VBox painelValvulas = new VBox(10, topoValvulas, rolagem);
         painelValvulas.getStyleClass().add("painel");
@@ -409,6 +417,78 @@ public final class JanelaPrincipal extends Application {
         return m;
     }
 
+    /** Lê o sinal das válvulas no dashboard do mestre, pelo Wi-Fi dele, e mostra nos cards. */
+    void atualizarSinal() {
+        String senha = configuracao.senhaMestre.getText();
+        boolean simulado = Boolean.getBoolean("controlar.firmware.simulado")
+                || !System.getProperty("os.name", "").toLowerCase().contains("win");
+        if (senha.isBlank() && !simulado) {
+            erro("Falta a senha do Wi-Fi do mestre",
+                    "Digite em Configurações → Wi-Fi do mestre a senha da rede ControlAr_M<ID> (a mesma do dashboard).");
+            return;
+        }
+        int id;
+        try {
+            id = servico != null && cfgAtual != null ? cfgAtual.deviceId() : Integer.parseInt(deviceId.getText().strip());
+        } catch (NumberFormatException e) {
+            erro("Device ID inválido", "Preencha o Device ID do mestre.");
+            return;
+        }
+        br.com.wbm.controlar.comms.RedeWifi wifi = simulado ? new br.com.wbm.controlar.comms.RedeWifiSimulada()
+                : br.com.wbm.controlar.comms.RedeWifi.doSistema();
+        var leitor = new br.com.wbm.controlar.comms.AtualizadorValvula(wifi,
+                simulado ? br.com.wbm.controlar.comms.AtualizadorValvula.envioSimulado()
+                        : br.com.wbm.controlar.comms.AtualizadorValvula.ENVIO_REAL,
+                java.time.Duration.ofSeconds(25));
+        atualizarSinal.setDisable(true);
+        String textoBotao = atualizarSinal.getText();
+        log.registrar(null, "Lendo sinal no Wi-Fi do mestre", "ControlAr_M" + id, LogEventos.Tipo.INFO);
+        var ouvinte = new br.com.wbm.controlar.comms.AtualizadorValvula.Ouvinte() {
+            @Override
+            public void etapa(String t) {
+                Platform.runLater(() -> atualizarSinal.setText("📶  " + (t.length() > 40 ? t.substring(0, 39) + "…" : t)));
+            }
+
+            @Override
+            public void progresso(double f) {
+            }
+        };
+        Thread.ofVirtual().start(() -> {
+            List<br.com.wbm.controlar.core.SinalValvula> lidos = null;
+            String falha = null;
+            try {
+                lidos = leitor.lerSinal(id, senha, ouvinte);
+            } catch (java.io.IOException ex) {
+                falha = ex.getMessage();
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                falha = "Interrompido.";
+            }
+            var fl = lidos;
+            String ff = falha;
+            Platform.runLater(() -> {
+                atualizarSinal.setText(textoBotao);
+                atualizarSinal.setDisable(false);
+                if (fl == null) {
+                    log.registrar(null, "Falha ao ler o sinal: " + ff, null, LogEventos.Tipo.ERRO);
+                    erro("Não consegui ler o sinal", ff);
+                    return;
+                }
+                sinais.clear();
+                fl.forEach(sv -> sinais.put(sv.id(), sv));
+                cards.forEach(c -> c.mostrarSinal(sinais.get(c.no())));
+                long ruins = fl.stream().filter(sv -> sv.nivel() == br.com.wbm.controlar.core.SinalValvula.Nivel.RUIM).count();
+                log.registrar(null, "Sinal lido no dashboard do mestre", fl.size() + " válvulas" + (ruins > 0 ? ", " + ruins + " com sinal ruim" : ""),
+                        ruins > 0 ? LogEventos.Tipo.ALERTA : LogEventos.Tipo.OK);
+                for (var sv : fl) {
+                    if (sv.nivel() == br.com.wbm.controlar.core.SinalValvula.Nivel.RUIM) {
+                        log.registrar(sv.id(), "Sinal ruim", sv.resumo(), LogEventos.Tipo.ALERTA);
+                    }
+                }
+            });
+        });
+    }
+
     /** Guarda os ciclos lidos de uma válvula e mostra no card. */
     void registrarCiclos(br.com.wbm.controlar.core.InfoValvulaWifi info) {
         ciclosLidos.put(info.valvula(), info);
@@ -501,6 +581,7 @@ public final class JanelaPrincipal extends Application {
             int este = no;
             CardValvula card = new CardValvula(no, series.get(no), s -> series.put(este, s), c -> selecionar(c.no()));
             card.mostrarCiclos(ciclosLidos.get(no));
+            card.mostrarSinal(sinais.get(no));
             cards.add(card);
         }
         grade.getChildren().setAll(cards);

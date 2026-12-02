@@ -36,6 +36,8 @@ final class PainelConfiguracao extends ScrollPane {
     final Spinner<Integer> tentativas = new Spinner<>(1, 10, PADRAO.tentativas());
     final Spinner<Integer> intervalo = new Spinner<>(100, 60_000, PADRAO.intervaloMs(), 100);
     final ComboBox<FuncaoLeitura> funcao = new ComboBox<>();
+    /** Senha da rede Wi-Fi ControlAr_M&lt;ID&gt; do mestre (a mesma usada para abrir o dashboard pelo celular). */
+    final javafx.scene.control.PasswordField senhaMestre = new javafx.scene.control.PasswordField();
     final CheckBox mestreDesligado = new CheckBox("Simular mestre desligado (todas as leituras dão timeout)");
     final Slider falhas = new Slider(0, 50, 3);
     private final Button restaurar = new Button("Restaurar padrão");
@@ -94,14 +96,41 @@ final class PainelConfiguracao extends ScrollPane {
         HBox botoes = new HBox(12, restaurar, aviso);
         botoes.setAlignment(Pos.CENTER_LEFT);
 
+        GridPane wifiMestre = grade();
+        senhaMestre.setText(lerSenhaMestre());
+        senhaMestre.setPrefColumnCount(16);
+        senhaMestre.setPromptText("senha da rede do mestre");
+        senhaMestre.textProperty().addListener((o, a, n) -> salvarSenhaMestre(n));
+        wifiMestre.addRow(0, rotulo("Senha da rede"), senhaMestre);
+
         VBox conteudo = new VBox(14,
                 titulo("Comunicação serial"), serial, botoes,
+                titulo("Wi-Fi do mestre (sinal das válvulas)"),
+                dica("O botão \"Atualizar sinal\" entra na rede ControlAr_M<ID> do mestre e lê o dashboard dele. "
+                        + "Digite aqui a senha dessa rede (a mesma usada para abrir o dashboard). Ela fica salva neste PC."),
+                wifiMestre,
                 titulo("Simulador"), dica("Só vale quando a porta é \"Simulador\". Muda na hora, sem desconectar."), simulador,
                 titulo("Mapa de registradores"), dica("Para trocar, edite registradores.properties (veja o README)."), infoMapa);
         conteudo.setPadding(new Insets(20));
         conteudo.setMaxWidth(760);
         setContent(conteudo);
         setFitToWidth(true);
+    }
+
+    private static String lerSenhaMestre() {
+        try {
+            return java.util.prefs.Preferences.userNodeForPackage(PainelConfiguracao.class).get("senhaWifiMestre", "");
+        } catch (RuntimeException e) {
+            return "";
+        }
+    }
+
+    private static void salvarSenhaMestre(String senha) {
+        try {
+            java.util.prefs.Preferences.userNodeForPackage(PainelConfiguracao.class).put("senhaWifiMestre", senha);
+        } catch (RuntimeException e) {
+            // vale só nesta sessão
+        }
     }
 
     /** Trava os campos seriais enquanto conectado: mudar a porta aberta não teria efeito. */

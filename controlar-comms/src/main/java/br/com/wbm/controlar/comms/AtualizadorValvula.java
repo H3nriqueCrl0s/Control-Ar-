@@ -2,6 +2,7 @@ package br.com.wbm.controlar.comms;
 
 import br.com.wbm.controlar.core.ArquivoFirmware;
 import br.com.wbm.controlar.core.InfoValvulaWifi;
+import br.com.wbm.controlar.core.SinalValvula;
 
 import java.io.IOException;
 import java.net.URI;
@@ -39,6 +40,16 @@ public final class AtualizadorValvula {
         /** Lê ciclos e versão do relatório da válvula. */
         Optional<InfoValvulaWifi> lerInfo(int valvula, Duration limite) throws IOException;
 
+        /** IP do PC na rede Wi-Fi do mestre (10.x.y.z); vazio enquanto não recebeu. */
+        default Optional<String> ipDoPcNoMestre() {
+            return Optional.of("?");
+        }
+
+        /** Lê o sinal de todas as válvulas no dashboard do mestre. */
+        default java.util.List<SinalValvula> lerSinal(Duration limite) throws IOException {
+            throw new IOException("Leitura de sinal não disponível.");
+        }
+
         EnvioFirmware.Resultado enviar(URI base, ArquivoFirmware arquivo, Ouvinte ouvinte, AtomicBoolean cancelado)
                 throws IOException;
     }
@@ -62,6 +73,17 @@ public final class AtualizadorValvula {
         @Override
         public Optional<InfoValvulaWifi> lerInfo(int valvula, Duration limite) throws IOException {
             return LeitorRelatorioValvula.ler(valvula, EnvioFirmware.ENDERECOS, LeitorRelatorioValvula.PORTA, limite);
+        }
+
+        @Override
+        public Optional<String> ipDoPcNoMestre() {
+            java.util.List<String> c = LeitorDashboardMestre.candidatos();
+            return c.isEmpty() ? Optional.empty() : Optional.of(c.getFirst().replaceAll("\\.1$", ".x"));
+        }
+
+        @Override
+        public java.util.List<SinalValvula> lerSinal(Duration limite) throws IOException {
+            return LeitorDashboardMestre.ler(LeitorDashboardMestre.candidatos(), LeitorDashboardMestre.PORTA, limite);
         }
 
         @Override
@@ -163,8 +185,39 @@ public final class AtualizadorValvula {
      */
     private <T> T naRedeDaValvula(int valvula, String senha, Ouvinte o, NaRede<T> acao)
             throws IOException, InterruptedException {
+        return naRede(ssid(valvula), "Confira se a válvula " + valvula + " está em modo setup e se o PC está perto dela.",
+                "da válvula (nenhum endereço 192.168.4.x)", envio::ipDoPc, senha, o, acao);
+    }
+
+    /** Lê no dashboard do mestre (modo normal) o sinal de todas as válvulas. */
+    public java.util.List<SinalValvula> lerSinal(int idMestre, String senha, Ouvinte o)
+            throws IOException, InterruptedException {
+        String ssid = LeitorDashboardMestre.ssid(idMestre);
+        return naRede(ssid, "Confira se o mestre " + idMestre + " está ligado, no modo normal, e se o PC está perto dele.",
+                "do mestre", envio::ipDoPcNoMestre, senha, o, ip -> {
+                    o.etapa("Lendo o sinal das válvulas no dashboard do mestre…");
+                    Instant limite = Instant.now().plus(esperaRede.multipliedBy(2));
+                    String ultimoErro = "";
+                    while (true) {
+                        parouSeCancelado();
+                        try {
+                            java.util.List<SinalValvula> l = envio.lerSinal(Duration.ofSeconds(5));
+                            o.progresso(1.0);
+                            return l;
+                        } catch (IOException e) {
+                            ultimoErro = e.getMessage();
+                        }
+                        if (Instant.now().isAfter(limite)) {
+                            throw new IOException("O PC entrou na rede " + ssid + ", mas o dashboard não respondeu: " + ultimoErro);
+                        }
+                        Thread.sleep(1500);
+                    }
+                });
+    }
+
+    private <T> T naRede(String ssid, String dicaRede, String deQuem, java.util.function.Supplier<Optional<String>> ipDoPc,
+                         String senha, Ouvinte o, NaRede<T> acao) throws IOException, InterruptedException {
         cancelado.set(false);
-        String ssid = ssid(valvula);
         Optional<String> anterior = wifi.redeAtual().filter(r -> !r.equals(ssid));
 
         o.etapa("Procurando a rede " + ssid + "…");
@@ -172,8 +225,7 @@ public final class AtualizadorValvula {
         while (!wifi.redesVisiveis().contains(ssid)) {
             parouSeCancelado();
             if (Instant.now().isAfter(fim)) {
-                throw new IOException("A rede " + ssid + " não apareceu. Confira se a válvula " + valvula
-                        + " está em modo setup e se o PC está perto dela.");
+                throw new IOException("A rede " + ssid + " não apareceu. " + dicaRede);
             }
             Thread.sleep(1500);
         }
@@ -185,22 +237,22 @@ public final class AtualizadorValvula {
             entrou = true;
             parouSeCancelado();
 
-            o.etapa("Esperando o PC receber um IP da válvula…");
+            o.etapa("Esperando o PC receber um IP " + deQuem.replaceAll(" \\(.*", "") + "…");
             Instant limiteIp = Instant.now().plus(esperaRede);
-            Optional<String> ip = envio.ipDoPc();
+            Optional<String> ip = ipDoPc.get();
             while (ip.isEmpty()) {
                 parouSeCancelado();
                 if (Instant.now().isAfter(limiteIp)) {
-                    throw new IOException("O PC entrou na rede " + ssid + ", mas não recebeu IP da válvula "
-                            + "(nenhum endereço 192.168.4.x). Confira a senha da rede e tente de novo.");
+                    throw new IOException("O PC entrou na rede " + ssid + ", mas não recebeu IP " + deQuem
+                            + ". Confira a senha da rede e tente de novo.");
                 }
                 Thread.sleep(1000);
-                ip = envio.ipDoPc();
+                ip = ipDoPc.get();
             }
             return acao.executar(ip.get());
         } finally {
             if (entrou || wifi.redeAtual().filter(ssid::equals).isPresent()) {
-                o.etapa(anterior.map(a -> "Voltando para a rede " + a + "…").orElse("Saindo da rede da válvula…"));
+                o.etapa(anterior.map(a -> "Voltando para a rede " + a + "…").orElse("Saindo da rede " + ssid + "…"));
                 try {
                     wifi.voltarPara(anterior);
                 } catch (IOException e) {
@@ -245,7 +297,19 @@ public final class AtualizadorValvula {
 
             @Override
             public Optional<InfoValvulaWifi> lerInfo(int valvula, Duration limite) {
-                return Optional.of(new InfoValvulaWifi(valvula, 1000L + valvula * 137L, "V4.3 (simulada)", Instant.now()));
+                return Optional.of(new InfoValvulaWifi(valvula, 1000L + valvula * 137L, "V4.3 (simulada)", Instant.now(), valvula));
+            }
+
+            @Override
+            public java.util.List<SinalValvula> lerSinal(Duration limite) {
+                String[] c = {"MUITO BOA", "BOA", "BOA", "RAZOAVEL", "MUITO BOA", "RUIM"};
+                java.util.List<SinalValvula> l = new java.util.ArrayList<>();
+                for (int i = 1; i <= 20; i++) {
+                    boolean off = i == 7;
+                    l.add(new SinalValvula(i, off ? 0 : -85 - (i * 3 % 30), off ? 0 : 9 - (i * 7 % 15), off ? 0 : 50 + (i * 13 % 45),
+                            off ? "----" : c[i % c.length], off ? "offline" : "consolidado", Instant.now()));
+                }
+                return l;
             }
         };
     }

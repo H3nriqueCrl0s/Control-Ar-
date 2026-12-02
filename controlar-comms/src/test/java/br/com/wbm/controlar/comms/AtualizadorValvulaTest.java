@@ -117,6 +117,28 @@ class AtualizadorValvulaTest {
     }
 
     @Test
+    void leSinalNaRedeDoMestreEVolta() throws Exception {
+        WifiFalso w = new WifiFalso();
+        w.visiveis.add("ControlAr_M101");
+        EnvioFalso e = new EnvioFalso() {
+            @Override
+            public java.util.List<br.com.wbm.controlar.core.SinalValvula> lerSinal(Duration limite) {
+                return br.com.wbm.controlar.core.SinalValvula.lerJson("[{\"id\":2,\"qTxtGeral\":\"BOA\"}]", java.time.Instant.now());
+            }
+        };
+        var l = new AtualizadorValvula(w, e, Duration.ofSeconds(1)).lerSinal(101, "s", MUDO);
+        assertEquals(1, l.size());
+        assertEquals(List.of("conectar ControlAr_M101 s", "voltar Fabrica", "esquecer ControlAr_M101"), w.acoes);
+    }
+
+    @Test
+    void avisaQuandoARedeDoMestreNaoAparece() {
+        var a = new AtualizadorValvula(new WifiFalso(), new EnvioFalso(), Duration.ofMillis(100));
+        IOException ex = assertThrows(IOException.class, () -> a.lerSinal(101, "s", MUDO));
+        assertTrue(ex.getMessage().contains("ControlAr_M101"));
+    }
+
+    @Test
     void naoEnviaArquivoInvalido(@TempDir Path dir) throws Exception {
         Path f = dir.resolve("firmware.bin");
         Files.write(f, new byte[]{(byte) 0xE9});
