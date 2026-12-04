@@ -153,6 +153,39 @@ class ServicoLeituraTest {
     }
 
     @Test
+    void mestreSemRespostaEsperaAntesDePerguntarDeNovo() {
+        FonteRoteiro f = new FonteRoteiro();
+        f.roteiroLeitura.add("ok");
+        for (int i = 0; i < 4; i++) {
+            f.roteiroLeitura.add(new FalhaComunicacao(ResultadoLeitura.TIMEOUT, "sem resposta"));
+        }
+        RelogioMovel relogioMovel = new RelogioMovel();
+        Registro r = new Registro();
+        ServicoLeitura s = new ServicoLeitura(f, 1, Duration.ofSeconds(1), r, relogioMovel);
+        s.passo(); // conecta e lê ok
+        s.passo();
+        s.passo();
+        s.passo(); // 3ª falha seguida: passa a esperar
+        assertEquals(4, r.varreduras.size());
+        relogioMovel.agora = relogioMovel.agora.plusSeconds(5);
+        s.passo(); // ainda esperando: não pergunta (porta livre para os outros mestres)
+        assertEquals(4, r.varreduras.size());
+        relogioMovel.agora = relogioMovel.agora.plus(ServicoLeitura.ESPERA_SEM_RESPOSTA);
+        s.passo(); // tenta de novo
+        assertEquals(5, r.varreduras.size());
+        relogioMovel.agora = relogioMovel.agora.plusSeconds(1);
+        s.passo(); // continua sem resposta: volta a esperar
+        assertEquals(5, r.varreduras.size());
+        relogioMovel.agora = relogioMovel.agora.plus(ServicoLeitura.ESPERA_SEM_RESPOSTA);
+        s.passo(); // mestre voltou
+        assertTrue(r.varreduras.get(r.varreduras.size() - 1).sucesso());
+        relogioMovel.agora = relogioMovel.agora.plusSeconds(1);
+        s.passo(); // ritmo normal de novo
+        assertEquals(7, r.varreduras.size());
+        assertTrue(f.conectado);
+    }
+
+    @Test
     void portaCaidaReconectaNoPassoSeguinte() {
         FonteRoteiro f = new FonteRoteiro();
         f.roteiroLeitura.add("ok");

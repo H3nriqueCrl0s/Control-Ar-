@@ -30,6 +30,13 @@ public final class ServicoLeitura implements AutoCloseable {
     private static final System.Logger LOG = System.getLogger(ServicoLeitura.class.getName());
     /** Versões mudam raramente: basta ler uma vez por minuto. */
     static final Duration INTERVALO_FIRMWARE = Duration.ofMinutes(1);
+    /**
+     * Mestre que não responde N vezes seguidas passa a ser perguntado só de tempos em tempos. Assim, com vários
+     * mestres na mesma porta, um mestre desligado não fica segurando o barramento com timeouts e os outros
+     * continuam sendo lidos no ritmo normal.
+     */
+    static final int LIMITE_SEM_RESPOSTA = 3;
+    static final Duration ESPERA_SEM_RESPOSTA = Duration.ofSeconds(10);
 
     private final FonteDeDados fonte;
     private final int quantidade;
@@ -39,6 +46,8 @@ public final class ServicoLeitura implements AutoCloseable {
     private ScheduledExecutorService executor;
     private volatile EstadoConexao estado = EstadoConexao.DESCONECTADO;
     private java.time.Instant proximaLeituraFirmware = java.time.Instant.MIN;
+    private int semRespostaSeguidas;
+    private java.time.Instant esperarAte = java.time.Instant.MIN;
 
     public ServicoLeitura(FonteDeDados fonte, int quantidade, Duration intervalo, Ouvinte ouvinte) {
         this(fonte, quantidade, intervalo, ouvinte, Clock.systemDefaultZone());
@@ -117,6 +126,9 @@ public final class ServicoLeitura implements AutoCloseable {
 
     /** Um passo do ciclo: conecta se preciso, senão lê. Visível para testes. */
     void passo() {
+        if (relogio.instant().isBefore(esperarAte)) {
+            return; // mestre sem resposta: deixa a porta livre para os outros por um tempo
+        }
         try {
             if (!fonte.conectado()) {
                 conectar();
@@ -132,12 +144,28 @@ public final class ServicoLeitura implements AutoCloseable {
     private void conectar() {
         try {
             fonte.conectar();
+            semRespostaSeguidas = 0;
             mudarEstado(EstadoConexao.CONECTADO, fonte.descricao());
             proximaLeituraFirmware = java.time.Instant.MIN;
             ler();
         } catch (FalhaComunicacao f) {
             fonte.desconectar();
+            contarResposta(f.tipo());
             mudarEstado(EstadoConexao.RECONECTANDO, f.getMessage());
+        }
+    }
+
+    /** Conta falhas seguidas sem resposta; ao passar do limite, espera um pouco antes de perguntar de novo. */
+    private void contarResposta(ResultadoLeitura tipo) {
+        if (tipo != ResultadoLeitura.TIMEOUT) {
+            semRespostaSeguidas = 0;
+            return;
+        }
+        semRespostaSeguidas++;
+        if (semRespostaSeguidas >= LIMITE_SEM_RESPOSTA) {
+            esperarAte = relogio.instant().plus(ESPERA_SEM_RESPOSTA);
+            LOG.log(System.Logger.Level.INFO, "{0}: sem resposta {1} vezes seguidas, próxima tentativa em {2} s",
+                    fonte.descricao(), semRespostaSeguidas, ESPERA_SEM_RESPOSTA.toSeconds());
         }
     }
 
@@ -149,10 +177,14 @@ public final class ServicoLeitura implements AutoCloseable {
         } catch (FalhaComunicacao f) {
             long ms = (System.nanoTime() - inicio) / 1_000_000;
             v = Varredura.falha(relogio.instant(), ms, f);
+            contarResposta(f.tipo());
             if (f.tipo().exigeReconexao()) {
                 fonte.desconectar();
                 mudarEstado(EstadoConexao.RECONECTANDO, f.getMessage());
             }
+        }
+        if (v.sucesso()) {
+            semRespostaSeguidas = 0;
         }
         ouvinte.aoLerVarredura(v);
         if (v.sucesso()) {

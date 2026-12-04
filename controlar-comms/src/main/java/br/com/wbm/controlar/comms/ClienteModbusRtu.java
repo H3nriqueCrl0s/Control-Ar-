@@ -5,6 +5,8 @@ import br.com.wbm.controlar.core.FuncaoLeitura;
 import br.com.wbm.controlar.core.ResultadoLeitura;
 
 import java.io.IOException;
+import java.util.concurrent.locks.Lock;
+import java.util.concurrent.locks.ReentrantLock;
 
 /** Mestre Modbus RTU sobre um {@link CanalSerial}: leituras e escrita de um registrador (setpoint). */
 public final class ClienteModbusRtu {
@@ -12,6 +14,11 @@ public final class ClienteModbusRtu {
     private final int deviceId;
     private final int timeoutMs;
     private final int tentativas;
+    private final Lock travaPropria = new ReentrantLock(true);
+
+    private interface Transacao<T> {
+        T rodar() throws FalhaComunicacao;
+    }
 
     public ClienteModbusRtu(CanalSerial canal, int deviceId, int timeoutMs, int tentativas) {
         this.canal = canal;
@@ -25,8 +32,37 @@ public final class ClienteModbusRtu {
      * Exceção Modbus não é repetida: o mestre respondeu, só recusou o pedido.
      */
     public int[] ler(FuncaoLeitura funcao, int endereco, int quantidade) throws FalhaComunicacao {
-        synchronized (canal.trava()) {
-            return lerTravado(funcao, endereco, quantidade);
+        return comPorta(() -> lerTravado(funcao, endereco, quantidade));
+    }
+
+    /**
+     * Roda uma pergunta/resposta com a porta só para este mestre. Na porta compartilhada, deixa o barramento em
+     * silêncio um instante antes de passar a vez para o próximo mestre.
+     */
+    private <T> T comPorta(Transacao<T> t) throws FalhaComunicacao {
+        Lock trava = canal.trava();
+        if (trava == null) {
+            trava = travaPropria;
+        }
+        try {
+            trava.lockInterruptibly();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new FalhaComunicacao(ResultadoLeitura.PORTA_INDISPONIVEL, "Leitura interrompida", e);
+        }
+        try {
+            return t.rodar();
+        } finally {
+            try {
+                long silencio = canal.silencioEntreQuadrosMs();
+                if (silencio > 0) {
+                    Thread.sleep(silencio);
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } finally {
+                trava.unlock();
+            }
         }
     }
 
@@ -54,9 +90,10 @@ public final class ClienteModbusRtu {
      * Escreve um registrador (função 06). Repete em timeout ou CRC: reescrever o mesmo valor não muda nada.
      */
     public void escrever(int endereco, int valor) throws FalhaComunicacao {
-        synchronized (canal.trava()) {
+        comPorta(() -> {
             escreverTravado(endereco, valor);
-        }
+            return null;
+        });
     }
 
     private void escreverTravado(int endereco, int valor) throws FalhaComunicacao {

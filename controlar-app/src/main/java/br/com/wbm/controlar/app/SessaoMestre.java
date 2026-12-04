@@ -620,6 +620,15 @@ final class SessaoMestre {
         infoFuncao.setText("FC" + cfg.funcao().rotulo() + " · " + j.mapa.versao());
         infoValvulas.setText(String.valueOf(quantidade.getValue()));
         log.registrar(null, "Conectando em " + cfg.porta(), "ID " + cfg.deviceId(), LogEventos.Tipo.INFO);
+        String vizinhos = j.sessoes.stream()
+                .filter(o -> o != this && o.conectado() && o.cfgAtual != null && !JanelaPrincipal.SIMULADOR.equals(cfg.porta())
+                        && o.cfgAtual.porta().equalsIgnoreCase(cfg.porta()))
+                .map(o -> "Mestre " + o.numero + " (ID " + o.cfgAtual.deviceId() + ")")
+                .collect(java.util.stream.Collectors.joining(", "));
+        if (!vizinhos.isEmpty()) {
+            log.registrar(null, cfg.porta() + " dividida com " + vizinhos,
+                    "mesmo conversor RS-485, um mestre pergunta por vez", LogEventos.Tipo.INFO);
+        }
         conectar.setText("Desconectar");
         cards.forEach(c -> c.mostrarCiclos(ciclosLidos.get(c.no())));
         conectar.getStyleClass().setAll("button", "botao-perigo");

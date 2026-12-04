@@ -73,6 +73,8 @@ public final class JanelaPrincipal extends Application {
     /** Próxima leitura automática do sinal (nula = desligada). */
     private java.time.LocalDateTime proximaSinalAuto;
     private boolean sinalAutoRodando;
+    /** Mestre cujo Wi-Fi o sinal automático está lendo agora (o PC só fica numa rede por vez). */
+    private SessaoMestre sinalAutoLendo;
 
     @Override
     public void start(Stage palco) {
@@ -413,14 +415,20 @@ public final class JanelaPrincipal extends Application {
 
     private void mostrarSinalAuto() {
         String t = "";
-        if (proximaSinalAuto != null) {
-            t = sinalAutoRodando ? "auto: lendo…"
-                    : "auto a cada " + configuracao.sinalAutoMin.getValue() + " min · próxima "
-                      + proximaSinalAuto.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"));
+        if (proximaSinalAuto != null && !sinalAutoRodando) {
+            t = "auto a cada " + configuracao.sinalAutoMin.getValue() + " min · próxima "
+                    + proximaSinalAuto.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"));
         }
         for (SessaoMestre s : sessoes) {
-            s.infoSinalAuto.setText(t);
-            s.infoSinalAuto.setVisible(!t.isEmpty() && s.conectado());
+            String ts = t;
+            if (proximaSinalAuto != null && sinalAutoRodando) {
+                SessaoMestre l = sinalAutoLendo;
+                ts = l == null ? "auto: lendo…"
+                        : l == s ? "auto: lendo este mestre (Wi-Fi " + br.com.wbm.controlar.comms.LeitorDashboardMestre.ssid(s.idAtual()) + ")…"
+                        : "auto: Wi-Fi no Mestre " + l.numero + ", este vem na fila";
+            }
+            s.infoSinalAuto.setText(ts);
+            s.infoSinalAuto.setVisible(!ts.isEmpty() && s.conectado());
         }
     }
 
@@ -447,6 +455,7 @@ public final class JanelaPrincipal extends Application {
     private void proximoDaFila(List<SessaoMestre> fila) {
         if (fila.isEmpty()) {
             sinalAutoRodando = false;
+            sinalAutoLendo = null;
             reprogramarSinalAuto();
             return;
         }
@@ -455,6 +464,8 @@ public final class JanelaPrincipal extends Application {
             proximoDaFila(fila);
             return;
         }
+        sinalAutoLendo = s;
+        mostrarSinalAuto();
         s.atualizarSinal(true, () -> proximoDaFila(fila));
     }
 

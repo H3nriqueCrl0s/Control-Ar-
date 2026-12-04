@@ -135,6 +135,28 @@ mestres no mesmo barramento RS-485 (mesma COM, IDs diferentes) dividem a porta, 
 usar o mesmo baud. A porta, o baud, o ID e as válvulas de cada mestre ficam salvos. A página Firmware usa o mestre
 escolhido no topo dela; o Wi-Fi do PC (sinal, modo setup, firmware das válvulas) atende um mestre por vez.
 
+#### Três mestres num conversor USB/RS-485 só
+
+1. Cada mestre precisa de um **ID Modbus diferente** (ex.: 120, 105 e 109) e todos no mesmo baud (19200 8N1).
+2. Ligação em linha (barramento), não em estrela: conversor → mestre A → mestre B → mestre C.
+   **A com A, B com B** em todos. Alguns conversores escrevem D+/D- ou 485+/485-, e cada fabricante chama
+   de um jeito: se nenhum mestre responder, inverta os dois fios no conversor (não estraga nada).
+   Se o conversor tiver GND/referência, passe também um terceiro fio de referência.
+3. **Resistor de 120 Ω entre A e B só nas duas pontas** do cabo (no conversor e no último mestre). Os do meio ficam sem.
+   Se o conversor ou o mestre já tiver jumper de terminação, use o jumper em vez do resistor.
+4. No app: Mestre 1, 2 e 3 na **mesma COM**, cada um com seu Device ID, e Conectar em cada um.
+   O log mostra "COMx dividida com Mestre N".
+
+Como o app usa o barramento: a porta abre uma vez só; os mestres se revezam (um pergunta, espera a resposta e
+deixa a linha em silêncio alguns milissegundos antes do próximo). Um mestre desligado ou com fio solto dá
+"sem resposta" só no card dele; depois de 3 falhas seguidas o app passa a perguntar a ele a cada 10 s, para não
+atrasar os outros, e volta ao ritmo normal assim que ele responde. Se o conversor USB for tirado e posto de
+novo, cada mestre reconecta sozinho.
+
+O sinal das válvulas vem do Wi-Fi de cada mestre (`ControlAr_M120`, `ControlAr_M105`...) e o PC só fica numa rede
+por vez: no automático o app visita um mestre de cada vez e o topo dos cards mostra qual está sendo lido
+("lendo este mestre" / "Wi-Fi no Mestre N, este vem na fila"). A leitura Modbus pelo cabo continua normal durante isso.
+
 ### Modo setup de todas as válvulas
 
 Na aba Firmware, **Enviar modo setup a todas** usa o botão ENVIAR MODO SETUP da página do mestre
