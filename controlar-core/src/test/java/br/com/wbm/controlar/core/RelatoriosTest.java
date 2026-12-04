@@ -39,6 +39,42 @@ class RelatoriosTest {
         return Varredura.falha(T0.plusSeconds(segundos), 1003, new FalhaComunicacao(ResultadoLeitura.TIMEOUT, "x"));
     }
 
+    private static VersoesFirmware firmware(int aammV3, int ddrrV3) {
+        int[] b = new int[VersoesFirmware.QUANTIDADE_REGISTRADORES];
+        b[0] = 31;
+        b[1] = 2611;
+        b[2] = 2903;
+        b[13] = aammV3;
+        b[33] = ddrrV3;
+        return VersoesFirmware.decodificar(T0, b);
+    }
+
+    @Test
+    void relatorioMostraFirmwareEMudancaNoCiclo() {
+        RegistroCiclo c = new RegistroCiclo(config(Path.of("."), null), T0);
+        assertTrue(RelatorioTxt.gerar(c, 3, CTX).contains("Firmware valvula   : nao lido\n"));
+        c.registrarFirmware(firmware(2610, 1501));
+        c.registrar(ok(2, 49, 0));
+        String antes = RelatorioTxt.gerar(c, 3, CTX);
+        assertTrue(antes.contains("Firmware mestre    : V3.1\n"), antes);
+        assertTrue(antes.contains("Firmware valvula   : 26.10.15.01 (DESATUALIZADA, mais recente 26.11.29.03)\n"), antes);
+        assertTrue(antes.contains("Firmware valvula   : sem informacao\n") == false);
+        c.registrarFirmware(firmware(2611, 2903));
+        c.finalizar(T0.plusSeconds(30), RegistroCiclo.MotivoFim.ENCERRADO_PELO_OPERADOR);
+        c.registrarFirmware(VersoesFirmware.naoSuportado(T0)); // depois do fim: ignorada
+        String t = RelatorioTxt.gerar(c, 3, CTX);
+        assertTrue(t.contains("Firmware valvula   : 26.10.15.01 -> 26.11.29.03 (ATUALIZADA)\n"), t);
+        assertTrue(RelatorioTxt.gerar(c, 5, CTX).contains("Firmware valvula   : sem informacao\n"));
+    }
+
+    @Test
+    void relatorioComMestreSemSuporte() {
+        RegistroCiclo c = new RegistroCiclo(config(Path.of("."), null), T0);
+        c.registrarFirmware(VersoesFirmware.naoSuportado(T0));
+        String t = RelatorioTxt.gerar(c, 3, CTX);
+        assertTrue(t.contains("Firmware mestre    : nao informado pelo mestre\n"), t);
+    }
+
     @Test
     void relatorioCompletoComZerosLeituraEFalha() {
         RegistroCiclo c = new RegistroCiclo(config(Path.of("."), Duration.ofSeconds(30)), T0);

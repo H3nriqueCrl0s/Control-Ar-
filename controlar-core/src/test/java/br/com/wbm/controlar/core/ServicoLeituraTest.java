@@ -67,7 +67,7 @@ class ServicoLeituraTest {
         }
     }
 
-    static final class Registro implements ServicoLeitura.Ouvinte {
+    static class Registro implements ServicoLeitura.Ouvinte {
         final List<Varredura> varreduras = java.util.Collections.synchronizedList(new ArrayList<>());
         final List<EstadoConexao> estados = java.util.Collections.synchronizedList(new ArrayList<>());
 
@@ -95,6 +95,49 @@ class ServicoLeituraTest {
         assertTrue(r.varreduras.get(0).sucesso());
     }
 
+    /** Relógio que o teste avança. */
+    static final class RelogioMovel extends Clock {
+        Instant agora = Instant.EPOCH;
+
+        @Override
+        public java.time.ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(java.time.ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return agora;
+        }
+    }
+
+    @Test
+    void leFirmwareAoConectarEDepoisUmaVezPorMinuto() {
+        FonteRoteiro f = new FonteRoteiro();
+        List<VersoesFirmware> lidas = new ArrayList<>();
+        Registro r = new Registro() {
+            @Override
+            public void aoLerFirmware(VersoesFirmware v) {
+                lidas.add(v);
+            }
+        };
+        RelogioMovel rel = new RelogioMovel();
+        ServicoLeitura s = new ServicoLeitura(f, 1, Duration.ofSeconds(1), r, rel);
+        s.passo(); // conecta, lê e pede firmware
+        assertEquals(1, lidas.size());
+        rel.agora = rel.agora.plusSeconds(30);
+        s.passo();
+        assertEquals(1, lidas.size());
+        rel.agora = rel.agora.plusSeconds(31);
+        s.passo();
+        assertEquals(2, lidas.size());
+        assertFalse(lidas.get(0).suportado()); // fonte sem firmware: padrão "não suportado"
+    }
+
     @Test
     void timeoutViraVarreduraDeFalhaSemDesconectar() {
         FonteRoteiro f = new FonteRoteiro();
@@ -107,6 +150,39 @@ class ServicoLeituraTest {
         assertEquals(ResultadoLeitura.TIMEOUT, r.varreduras.get(1).resultado());
         assertTrue(f.conectado);
         assertEquals(EstadoConexao.CONECTADO, s.estado());
+    }
+
+    @Test
+    void mestreSemRespostaEsperaAntesDePerguntarDeNovo() {
+        FonteRoteiro f = new FonteRoteiro();
+        f.roteiroLeitura.add("ok");
+        for (int i = 0; i < 4; i++) {
+            f.roteiroLeitura.add(new FalhaComunicacao(ResultadoLeitura.TIMEOUT, "sem resposta"));
+        }
+        RelogioMovel relogioMovel = new RelogioMovel();
+        Registro r = new Registro();
+        ServicoLeitura s = new ServicoLeitura(f, 1, Duration.ofSeconds(1), r, relogioMovel);
+        s.passo(); // conecta e lê ok
+        s.passo();
+        s.passo();
+        s.passo(); // 3ª falha seguida: passa a esperar
+        assertEquals(4, r.varreduras.size());
+        relogioMovel.agora = relogioMovel.agora.plusSeconds(5);
+        s.passo(); // ainda esperando: não pergunta (porta livre para os outros mestres)
+        assertEquals(4, r.varreduras.size());
+        relogioMovel.agora = relogioMovel.agora.plus(ServicoLeitura.ESPERA_SEM_RESPOSTA);
+        s.passo(); // tenta de novo
+        assertEquals(5, r.varreduras.size());
+        relogioMovel.agora = relogioMovel.agora.plusSeconds(1);
+        s.passo(); // continua sem resposta: volta a esperar
+        assertEquals(5, r.varreduras.size());
+        relogioMovel.agora = relogioMovel.agora.plus(ServicoLeitura.ESPERA_SEM_RESPOSTA);
+        s.passo(); // mestre voltou
+        assertTrue(r.varreduras.get(r.varreduras.size() - 1).sucesso());
+        relogioMovel.agora = relogioMovel.agora.plusSeconds(1);
+        s.passo(); // ritmo normal de novo
+        assertEquals(7, r.varreduras.size());
+        assertTrue(f.conectado);
     }
 
     @Test

@@ -25,6 +25,14 @@ public interface FonteDeDados extends AutoCloseable {
         throw new FalhaComunicacao(ResultadoLeitura.RESPOSTA_INVALIDA, "Esta fonte não aceita comandos");
     }
 
+    /**
+     * Lê as versões de firmware (registradores 30300 a 30370). Se o mestre ainda não tem esses
+     * registradores (firmware antigo), devolve {@link VersoesFirmware#naoSuportado}.
+     */
+    default VersoesFirmware lerFirmware() throws FalhaComunicacao {
+        return VersoesFirmware.naoSuportado(java.time.Instant.now());
+    }
+
     /** Texto para o relatório e para a barra de estado. */
     String descricao();
 

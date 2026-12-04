@@ -91,6 +91,79 @@ Em **Configuração avançada > Simulador**, com o app conectado:
 | ![Home](docs/previa_simulador.png) | ![Sem resposta](docs/previa_sem_resposta.png) | ![Configuração](docs/previa_configuracao.png) |
 
 
+## Atualizar firmware das válvulas (tela Firmware)
+
+O menu **⬆ Firmware** envia um `.bin` para uma válvula pelo Wi-Fi dela, do mesmo jeito que a página
+`/serverIndex` da válvula faz:
+
+1. Coloque a válvula em **modo setup** (pela página do mestre ou na própria válvula). O app não faz isso
+   pelo RS-485: o mestre recusa o setpoint 200 pelo Modbus. A válvula cria a rede `VALVULA_<n>`.
+2. Escolha o arquivo. O app confere se o nome começa com `valvula_`, termina em `.bin` e é uma imagem
+   de ESP32 (use o `.bin`, não o `.merged.bin`).
+3. Escolha a válvula e clique em **Atualizar válvula**. O app entra na rede `VALVULA_<n>` (via
+   `netsh wlan` no Windows), acha a página na porta 8082, envia o arquivo com barra de progresso e
+   devolve o PC para a rede Wi-Fi de antes, mesmo se der erro.
+4. Se o app estiver conectado ao mestre, ele espera a válvula voltar a aparecer no card (até 3 min).
+
+Cada tentativa vai para o log de eventos e para `atualizacoes_firmware.txt` na pasta dos relatórios.
+
+**Ler ciclos da válvula** (mesma tela): com a válvula em modo setup, o app entra na rede `VALVULA_<n>`,
+baixa o relatório `/?acao=baixar_logs` (porta 80) e tira dele `CICLOS TOTAIS` e `VERSAO FIRMWARE`. O card
+mostra os ciclos com a data da leitura e, quando o mestre não informa a versão, a versão lida da válvula.
+Os valores ficam guardados entre aberturas do app. Esses dados não passam pelo LoRa nem pelo mestre.
+
+## Sinal das válvulas (botão "Atualizar sinal")
+
+O sinal (qualidade, RSSI e SNR) não passa pelo Modbus; o mestre só mostra no dashboard web. O botão
+**📶 Atualizar sinal**, no topo dos cards, entra na rede Wi-Fi `ControlAr_M<ID>` do mestre (modo normal,
+sem reiniciar), lê `/dados_ranking` na porta 8082 e volta para o Wi-Fi de antes. Se o mestre estiver
+em modo setup, só aparece a rede `CONTROLADOR_<ID>`; aí o app lê a mesma tabela em
+`http://192.168.4.1/?acao=dados_ranking`. Cada card mostra o ID da
+válvula no mestre e a classificação do dashboard (MUITO BOA/BOA em verde, RAZOÁVEL em amarelo, RUIM em
+vermelho), com RSSI, SNR e a hora. O botão **⏱ Auto** (ou Configurações → Wi-Fi do mestre) liga a leitura automática a cada N minutos:
+os mestres conectados são lidos um de cada vez, e as falhas vão só para o log.
+Na mesma visita o app lê a versão do firmware do mestre no cabeçalho do TXT de registradores dele
+(`/exportar_reg_leitura`); ela aparece em Informações do Mestre → Firmware quando o Modbus não informa a versão. A senha da rede do mestre já vem preenchida (pode ser trocada em Configurações).
+Fora do Windows (ou com `-Dcontrolar.firmware.simulado=true`) o Wi-Fi e o envio são simulados.
+
+### Vários mestres ao mesmo tempo
+
+O menu lateral tem **Mestre 1**, **Mestre 2** e **Mestre 3**. Cada um tem sua conexão (porta, baud, Device ID,
+quantidade de válvulas), cards, controle, log e ciclo, e todos leem ao mesmo tempo. O ponto ao lado do nome mostra o
+estado (verde conectado, amarelo reconectando, vermelho sem resposta). Mestres em COMs diferentes leem em paralelo;
+mestres no mesmo barramento RS-485 (mesma COM, IDs diferentes) dividem a porta, uma pergunta de cada vez, e precisam
+usar o mesmo baud. A porta, o baud, o ID e as válvulas de cada mestre ficam salvos. A página Firmware usa o mestre
+escolhido no topo dela; o Wi-Fi do PC (sinal, modo setup, firmware das válvulas) atende um mestre por vez.
+
+#### Três mestres num conversor USB/RS-485 só
+
+1. Cada mestre precisa de um **ID Modbus diferente** (ex.: 120, 105 e 109) e todos no mesmo baud (19200 8N1).
+2. Ligação em linha (barramento), não em estrela: conversor → mestre A → mestre B → mestre C.
+   **A com A, B com B** em todos. Alguns conversores escrevem D+/D- ou 485+/485-, e cada fabricante chama
+   de um jeito: se nenhum mestre responder, inverta os dois fios no conversor (não estraga nada).
+   Se o conversor tiver GND/referência, passe também um terceiro fio de referência.
+3. **Resistor de 120 Ω entre A e B só nas duas pontas** do cabo (no conversor e no último mestre). Os do meio ficam sem.
+   Se o conversor ou o mestre já tiver jumper de terminação, use o jumper em vez do resistor.
+4. No app: Mestre 1, 2 e 3 na **mesma COM**, cada um com seu Device ID, e Conectar em cada um.
+   O log mostra "COMx dividida com Mestre N".
+
+Como o app usa o barramento: a porta abre uma vez só; os mestres se revezam (um pergunta, espera a resposta e
+deixa a linha em silêncio alguns milissegundos antes do próximo). Um mestre desligado ou com fio solto dá
+"sem resposta" só no card dele; depois de 3 falhas seguidas o app passa a perguntar a ele a cada 10 s, para não
+atrasar os outros, e volta ao ritmo normal assim que ele responde. Se o conversor USB for tirado e posto de
+novo, cada mestre reconecta sozinho.
+
+O sinal das válvulas vem do Wi-Fi de cada mestre (`ControlAr_M120`, `ControlAr_M105`...) e o PC só fica numa rede
+por vez: no automático o app visita um mestre de cada vez e o topo dos cards mostra qual está sendo lido
+("lendo este mestre" / "Wi-Fi no Mestre N, este vem na fila"). A leitura Modbus pelo cabo continua normal durante isso.
+
+### Modo setup de todas as válvulas
+
+Na aba Firmware, **Enviar modo setup a todas** usa o botão ENVIAR MODO SETUP da página do mestre
+(`http://192.168.4.1/?acao=setup`, rede `CONTROLADOR_<ID>`): o mestre manda todas as válvulas cadastradas para
+modo setup. **Retirar modo setup** usa `?acao=retirarSetup`. O app pede confirmação, entra no Wi-Fi do mestre,
+confere o estado na tela de registradores e volta para a rede de antes. Só funciona com o mestre em modo setup.
+
 ## Instalador Windows
 
 O operador não precisa instalar Java: o instalador traz o runtime junto.

@@ -9,6 +9,7 @@ import br.com.wbm.controlar.core.LeituraValvula;
 import br.com.wbm.controlar.core.MapaRegistradores;
 import br.com.wbm.controlar.core.ResultadoLeitura;
 import br.com.wbm.controlar.core.Varredura;
+import br.com.wbm.controlar.core.VersoesFirmware;
 
 import java.io.IOException;
 import java.time.Clock;
@@ -28,7 +29,7 @@ public final class FonteModbusRtu implements FonteDeDados {
     private ClienteModbusRtu cliente;
 
     public FonteModbusRtu(ConfiguracaoSerial cfg, MapaRegistradores mapa) {
-        this(cfg, mapa, CanalJSerialComm::new, Clock.systemDefaultZone());
+        this(cfg, mapa, CanalCompartilhado::new, Clock.systemDefaultZone());
     }
 
     /** Construtor para testes, com canal falso. */
@@ -101,6 +102,24 @@ public final class FonteModbusRtu implements FonteDeDados {
             throw new FalhaComunicacao(ResultadoLeitura.PORTA_INDISPONIVEL, "Não conectado");
         }
         cliente.escrever(ComandoSetpoint.endereco(valvula), valor);
+    }
+
+    /** Lê 30300 a 30370 numa requisição. Firmware antigo responde com exceção Modbus: não suportado. */
+    @Override
+    public VersoesFirmware lerFirmware() throws FalhaComunicacao {
+        if (cliente == null) {
+            throw new FalhaComunicacao(ResultadoLeitura.PORTA_INDISPONIVEL, "Não conectado");
+        }
+        try {
+            int[] bloco = cliente.ler(cfg.funcao(), mapa.endereco(VersoesFirmware.REGISTRADOR_INICIAL),
+                    VersoesFirmware.QUANTIDADE_REGISTRADORES);
+            return VersoesFirmware.decodificar(relogio.instant(), bloco);
+        } catch (FalhaComunicacao f) {
+            if (f.tipo() == ResultadoLeitura.EXCECAO_MODBUS) {
+                return VersoesFirmware.naoSuportado(relogio.instant());
+            }
+            throw f;
+        }
     }
 
     private int[] bloco(int registradorBase, int quantidade) throws FalhaComunicacao {

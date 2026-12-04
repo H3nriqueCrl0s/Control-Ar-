@@ -8,6 +8,8 @@ import br.com.wbm.controlar.core.LeituraValvula;
 import br.com.wbm.controlar.core.NumeroSerie;
 import br.com.wbm.controlar.core.ResultadoLeitura;
 import br.com.wbm.controlar.core.Varredura;
+import br.com.wbm.controlar.core.InfoValvulaWifi;
+import br.com.wbm.controlar.core.VersoesFirmware;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Label;
@@ -47,6 +49,15 @@ final class CardValvula extends VBox {
     private final Label idade = new Label("");
     private final Label rodape = new Label("");
     private final Label comando = new Label("");
+    private final Label firmware = new Label("--");
+    private final Label firmwareChip = new Label("antiga");
+    private final Label ciclos = new Label("--");
+    private final Label idMestre = new Label("--");
+    private final Label sinal = new Label("não lido");
+    private final Label sinalData = new Label("");
+    private final Label ciclosData = new Label("");
+    private InfoValvulaWifi infoWifi;
+    private VersoesFirmware versoesMestre;
     private IdadeDado idadeDado = new IdadeDado();
     private CategoriaErro ultimaCategoria;
     private LeituraValvula ultimaLeitura;
@@ -103,6 +114,38 @@ final class CardValvula extends VBox {
         grade.addRow(3, rotulo("Modo"), modo);
         grade.addRow(4, rotulo("Erros"), erros);
         grade.addRow(5, rotulo("Nº de série"), campoSerie);
+        firmware.getStyleClass().addAll("card-firmware");
+        firmwareChip.getStyleClass().addAll("chip", "chip-fw-antiga");
+        firmwareChip.setVisible(false);
+        firmwareChip.setManaged(false);
+        firmwareChip.setMinWidth(Region.USE_PREF_SIZE);
+        firmwareChip.setTooltip(new javafx.scene.control.Tooltip("Versão menor que a mais recente vista na rede"));
+        firmware.setMinWidth(Region.USE_PREF_SIZE);
+        HBox linhaFw = new HBox(6, firmware, firmwareChip);
+        linhaFw.setAlignment(Pos.CENTER_LEFT);
+        grade.addRow(6, rotulo("Firmware"), linhaFw);
+        ciclos.getStyleClass().add("card-firmware");
+        ciclos.setMinWidth(Region.USE_PREF_SIZE);
+        ciclosData.getStyleClass().add("card-rodape");
+        ciclos.setTooltip(new javafx.scene.control.Tooltip(
+                "Ciclos contados pela própria válvula. Leia na tela Firmware com a válvula em modo setup."));
+        HBox linhaCiclos = new HBox(6, ciclos, ciclosData);
+        linhaCiclos.setAlignment(Pos.BASELINE_LEFT);
+        grade.addRow(7, rotulo("Ciclos"), linhaCiclos);
+        idMestre.getStyleClass().add("card-firmware");
+        idMestre.setTooltip(new javafx.scene.control.Tooltip("ID desta válvula no dashboard do mestre"));
+        grade.addRow(8, rotulo("ID (mestre)"), idMestre);
+        sinal.getStyleClass().addAll("card-sinal", "texto-desligado");
+        sinal.setWrapText(true);
+        sinal.setMaxWidth(140);
+        sinal.setMinHeight(Region.USE_PREF_SIZE);
+        sinalData.getStyleClass().add("card-rodape");
+        sinalData.setWrapText(true);
+        sinalData.setMaxWidth(140);
+        sinalData.setMinHeight(Region.USE_PREF_SIZE);
+        sinal.setTooltip(new javafx.scene.control.Tooltip(
+                "Qualidade da comunicação no dashboard do mestre. Use \"Atualizar sinal\" no topo dos cards."));
+        grade.addRow(9, rotulo("Sinal"), new VBox(0, sinal, sinalData));
         javafx.scene.layout.ColumnConstraints c0 = new javafx.scene.layout.ColumnConstraints(96);
         grade.getColumnConstraints().add(c0);
 
@@ -181,7 +224,87 @@ final class CardValvula extends VBox {
         comando.setText("");
         comando.setManaged(false);
         comando.setVisible(false);
+        mostrarFirmware(null);
         marcar("card-aguardando");
+    }
+
+    /**
+     * Mostra a versão de firmware que o mestre informou para esta válvula.
+     * Nulo = ainda não lido (ou desconectado).
+     */
+    void mostrarFirmware(VersoesFirmware versoes) {
+        versoesMestre = versoes;
+        firmwareChip.setVisible(false);
+        firmwareChip.setManaged(false);
+        boolean temDoMestre = versoes != null && versoes.suportado();
+        if (!temDoMestre && infoWifi != null && !infoWifi.versao().isBlank()) {
+            // O mestre não informa versões: mostra a que o app leu da própria válvula.
+            firmware.setText(versaoDaValvula());
+            return;
+        }
+        if (versoes == null) {
+            firmware.setText("--");
+            return;
+        }
+        if (!versoes.suportado()) {
+            firmware.setText("mestre sem suporte");
+            return;
+        }
+        VersoesFirmware.Valvula v = versoes.valvula(no).orElse(null);
+        if (v == null || !v.conhecido()) {
+            firmware.setText(infoWifi != null && !infoWifi.versao().isBlank() ? versaoDaValvula() : "sem informação");
+            return;
+        }
+        firmware.setText(v.versaoTexto());
+        boolean antiga = versoes.status(v) == VersoesFirmware.Status.DESATUALIZADA;
+        firmwareChip.setVisible(antiga);
+        firmwareChip.setManaged(antiga);
+    }
+
+    private String versaoDaValvula() {
+        String v = infoWifi.versao();
+        int build = v.indexOf(" (");
+        firmware.setTooltip(new javafx.scene.control.Tooltip("Lida da própria válvula pelo Wi-Fi: " + v));
+        return (build > 0 ? v.substring(0, build) : v) + " (da válvula)";
+    }
+
+    /** Sinal lido no dashboard do mestre (nulo = ainda não lido ou a válvula não apareceu lá). */
+    void mostrarSinal(br.com.wbm.controlar.core.SinalValvula s) {
+        sinal.getStyleClass().removeAll("texto-ok", "texto-alerta", "texto-erro", "texto-desligado");
+        if (s == null) {
+            idMestre.setText("--");
+            sinal.setText("não lido");
+            sinalData.setText("");
+            sinal.getStyleClass().add("texto-desligado");
+            return;
+        }
+        idMestre.setText(String.valueOf(s.id()));
+        String resumo = s.resumo();
+        int corte = resumo.indexOf(" · ");
+        sinal.setText(corte > 0 ? resumo.substring(0, corte) : resumo);
+        String hora = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
+                .format(s.lidoEm().atZone(java.time.ZoneId.systemDefault()));
+        sinalData.setText((corte > 0 ? resumo.substring(corte + 3) + " · " : "") + hora);
+        sinal.getStyleClass().add(switch (s.nivel()) {
+            case BOM -> "texto-ok";
+            case MEDIO -> "texto-alerta";
+            case RUIM -> "texto-erro";
+            case SEM_DADO -> "texto-desligado";
+        });
+    }
+
+    /** Ciclos que o app leu da própria válvula pelo Wi-Fi (nulo = nunca lido). */
+    void mostrarCiclos(InfoValvulaWifi info) {
+        infoWifi = info;
+        if (info == null) {
+            ciclos.setText("não lido");
+            ciclosData.setText("");
+        } else {
+            ciclos.setText(String.format(java.util.Locale.forLanguageTag("pt-BR"), "%,d", info.ciclos()));
+            ciclosData.setText("lido " + java.time.format.DateTimeFormatter.ofPattern("dd/MM HH:mm")
+                    .format(info.lidoEm().atZone(java.time.ZoneId.systemDefault())));
+        }
+        mostrarFirmware(versoesMestre);
     }
 
     /** Destaca as válvulas que estão no ciclo em andamento. */
