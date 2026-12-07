@@ -374,7 +374,7 @@ final class SessaoMestre {
     /** A válvula responde neste mestre (para conferir a volta depois de atualizar o firmware). */
     boolean valvulaOnline(int no) {
         LeituraValvula l = anteriores.get(no);
-        return l != null && CodigosErro.classificar(l.erro()) != CategoriaErro.SEM_COMUNICACAO;
+        return l != null && !l.naoCadastrada() && CodigosErro.classificar(l.erro()) != CategoriaErro.SEM_COMUNICACAO;
     }
 
     // --- Sinal pelo Wi-Fi do mestre ---
@@ -721,9 +721,11 @@ final class SessaoMestre {
         }
         long ok = cards.stream().filter(c -> c.categoriaAtual() == CategoriaErro.OK).count();
         long semCom = cards.stream().filter(c -> c.categoriaAtual() == CategoriaErro.SEM_COMUNICACAO).count();
-        long comErro = cards.size() - ok - semCom;
-        resumo.setText(ok + " ok · " + comErro + " erro/aviso · " + semCom + " sem comunicação");
-        infoResumo.setText(ok + " ok · " + comErro + " erro · " + semCom + " offline");
+        long naoCadastradas = cards.stream().filter(CardValvula::naoCadastrada).count();
+        long comErro = cards.size() - ok - semCom - naoCadastradas;
+        String extra = naoCadastradas == 0 ? "" : " · " + naoCadastradas + " não cadastrada" + (naoCadastradas == 1 ? "" : "s");
+        resumo.setText(ok + " ok · " + comErro + " erro/aviso · " + semCom + " sem comunicação" + extra);
+        infoResumo.setText(ok + " ok · " + comErro + " erro · " + semCom + " offline" + extra);
         ultima.setText("Última leitura " + v.tempoRespostaMs() + " ms");
         ultima.getStyleClass().setAll("label");
     }

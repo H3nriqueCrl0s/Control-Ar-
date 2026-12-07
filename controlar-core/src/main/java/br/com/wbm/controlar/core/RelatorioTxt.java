@@ -65,7 +65,8 @@ public final class RelatorioTxt {
                 LeituraValvula v = l.leitura().get();
                 t.append(String.format(Locale.ROOT, "%-10s %-8s %8s %7d %4d %7d %8d %s\n",
                         quando[0], quando[1], v.emStandby() ? "STANDBY" : String.valueOf(v.setpoint()),
-                        v.posicao(), v.erro(), v.temperatura(), l.tempoRespostaMs(), "OK"));
+                        v.posicao(), v.erro(), v.temperatura(), l.tempoRespostaMs(),
+                        v.naoCadastrada() ? "NAO CADASTRADA NO MESTRE" : "OK"));
             } else {
                 t.append(String.format(Locale.ROOT, "%-10s %-8s %8s %7s %4s %7s %8s %s\n",
                         quando[0], quando[1], "-", "-", "-", "-", "-", l.resultado().rotulo()));

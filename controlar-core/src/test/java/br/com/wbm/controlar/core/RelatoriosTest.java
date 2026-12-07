@@ -68,6 +68,14 @@ class RelatoriosTest {
     }
 
     @Test
+    void relatorioMarcaLeituraDeValvulaNaoCadastrada() {
+        RegistroCiclo c = new RegistroCiclo(config(Path.of("."), null), T0);
+        c.registrar(Varredura.ok(T0.plusSeconds(2), 40, List.of(new LeituraValvula(5, 0, 0, 0, 0))));
+        String t = RelatorioTxt.gerar(c, 5, CTX);
+        assertTrue(t.contains("NAO CADASTRADA NO MESTRE"), t);
+    }
+
+    @Test
     void relatorioComMestreSemSuporte() {
         RegistroCiclo c = new RegistroCiclo(config(Path.of("."), null), T0);
         c.registrarFirmware(VersoesFirmware.naoSuportado(T0));
