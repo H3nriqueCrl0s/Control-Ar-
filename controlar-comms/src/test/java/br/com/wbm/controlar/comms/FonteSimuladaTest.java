@@ -24,6 +24,8 @@ class FonteSimuladaTest {
         assertEquals(CategoriaErro.SEM_COMUNICACAO, v.valvula(7).orElseThrow().categoriaErro());
         assertEquals(CategoriaErro.MANUAL_LOCAL, v.valvula(9).orElseThrow().categoriaErro());
         assertTrue(v.valvula(12).orElseThrow().emStandby());
+        assertTrue(v.valvula(19).orElseThrow().naoCadastrada());
+        assertTrue(v.leituras().stream().filter(l -> l.no() <= 18).noneMatch(l -> l.naoCadastrada()));
     }
 
     @Test

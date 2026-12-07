@@ -102,6 +102,8 @@
 .card-semresposta { -fx-opacity: 0.6; }
 .card-semresposta .card-erro-texto { -fx-text-fill: -c-manual; }
 .card-aguardando { }
+.card-naocadastrada { -fx-opacity: 0.45; -fx-border-style: dashed; }
+.card-naocadastrada .card-erro-texto { -fx-text-fill: -c-texto-3; }
 .card-selecionado { -fx-border-color: -c-acento; -fx-border-width: 2.5; }
 .card-no-ciclo .card-titulo { -fx-text-fill: -c-acento; }
 .card-no-ciclo .card-serie { -fx-text-fill: -c-acento; -fx-font-weight: bold; }

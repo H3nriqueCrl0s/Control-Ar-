@@ -35,7 +35,7 @@ import java.util.function.Consumer;
 final class CardValvula extends VBox {
     private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.systemDefault());
     private static final String[] ESTADOS = {"card-ok", "card-erro", "card-semcom", "card-simulacao",
-            "card-manual", "card-semresposta", "card-aguardando", "card-sim-ok", "card-sim-erro"};
+            "card-manual", "card-semresposta", "card-aguardando", "card-sim-ok", "card-sim-erro", "card-naocadastrada"};
 
     private final int no;
     private final TextField serie = new TextField();
@@ -328,6 +328,11 @@ final class CardValvula extends VBox {
         return Optional.ofNullable(ultimaLeitura);
     }
 
+    /** A última leitura mostra que o mestre não tem esta válvula cadastrada. */
+    boolean naoCadastrada() {
+        return ultimaLeitura != null && ultimaLeitura.naoCadastrada();
+    }
+
     /** "Online", "Offline" etc., para o painel de controle. */
     String textoStatus() {
         return status.getText();
@@ -348,6 +353,20 @@ final class CardValvula extends VBox {
             return;
         }
         ultimaLeitura = l;
+        if (l.naoCadastrada()) {
+            // O mestre não escreve nada para esta válvula: os zeros não são leitura de verdade.
+            ultimaCategoria = null;
+            idadeDado = new IdadeDado();
+            idade.setText("");
+            setpoint.setText("--");
+            posicao.setText("--");
+            temperatura.setText("--");
+            erros.setText("Não cadastrada no mestre");
+            definirStatus("Não cadastrada", "desligado");
+            definirModo("--", "chip-nenhum");
+            marcar("card-naocadastrada");
+            return;
+        }
         idadeDado.registrar(l, v.horario());
         idade.setText(idadeDado.texto(v.horario()));
         setpoint.setText(l.emStandby() ? "standby" : l.setpoint() + " %");

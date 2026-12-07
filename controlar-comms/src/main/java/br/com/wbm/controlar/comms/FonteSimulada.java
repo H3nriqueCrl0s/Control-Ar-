@@ -17,11 +17,14 @@ import java.util.Random;
  * Mestre de mentira para desenvolver e demonstrar sem hardware (plano, Etapa 4).
  * As válvulas andam devagar até o setpoint; algumas têm estados fixos para mostrar cada cor do card:
  * 4 = erro 3, 7 = sem comunicação (7), 9 = manual local (30), 12 = standby (150).
+ * Como num mestre real com 18 válvulas cadastradas, a 19 e a 20 voltam tudo zerado (não cadastradas).
  *
  * <p>Os controles {@link #definirChanceTimeout} e {@link #definirMestreDesligado} podem ser
  * mudados de outra thread (tela) enquanto o ciclo roda, para demonstrar falhas.
  */
 public final class FonteSimulada implements FonteDeDados {
+    /** Válvulas cadastradas no mestre simulado; as acima disso ficam com os registradores zerados. */
+    static final int CADASTRADAS = 18;
     private final Random aleatorio;
     private volatile double chanceTimeout;
     private volatile boolean mestreDesligado;
@@ -96,11 +99,15 @@ public final class FonteSimulada implements FonteDeDados {
         if (aleatorio.nextInt(30) == 0) {
             int no = 1 + aleatorio.nextInt(20);
             if (setpoint[no] != LeituraValvula.SETPOINT_STANDBY) {
-                setpoint[no] = 10 * aleatorio.nextInt(11);
+                setpoint[no] = 10 * (1 + aleatorio.nextInt(10));
             }
         }
         List<LeituraValvula> lista = new ArrayList<>(quantidade);
         for (int no = 1; no <= quantidade; no++) {
+            if (no > CADASTRADAS) {
+                lista.add(new LeituraValvula(no, 0, 0, 0, 0)); // o mestre não escreve os registradores dela
+                continue;
+            }
             if (setpoint[no] != LeituraValvula.SETPOINT_STANDBY && posicao[no] != setpoint[no]) {
                 posicao[no] += Integer.signum(setpoint[no] - posicao[no]);
             }

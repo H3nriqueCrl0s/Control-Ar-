@@ -20,4 +20,16 @@ public record LeituraValvula(int no, int setpoint, int posicao, int erro, int te
     public boolean emStandby() {
         return setpoint == SETPOINT_STANDBY;
     }
+
+    /**
+     * Válvula que o mestre não tem cadastrada (número acima da quantidade configurada nele).
+     *
+     * <p>O mestre só escreve os registradores das válvulas 1 até a quantidade cadastrada; os das outras ficam
+     * zerados desde o boot (erro 0, posição 0, temperatura 0, setpoint 0), o que parecia "válvula ok".
+     * Uma válvula cadastrada nunca tem retorno de setpoint 0: o mestre só aceita 1 a 100 ou 150 e troca o 0
+     * da memória por 150 no boot. Por isso setpoint 0 identifica a válvula não cadastrada sem mexer no firmware.
+     */
+    public boolean naoCadastrada() {
+        return setpoint == 0;
+    }
 }
