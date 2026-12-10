@@ -275,13 +275,27 @@ public final class JanelaPrincipal extends Application {
         relogioSinal.play();
 
         BorderPane raiz = new BorderPane(paginas, null, null, rodape, lateral);
-        cena = new Scene(raiz, 1480, 940);
+        // Tamanho cabe na tela do PC (notebook 1366x768 inclusive) e a janela abre maximizada.
+        javafx.geometry.Rectangle2D tela = javafx.stage.Screen.getPrimary().getVisualBounds();
+        cena = new Scene(raiz, Math.min(1480, tela.getWidth()), Math.min(940, tela.getHeight()));
         Tema.aplicar(cena);
         palco.setTitle("ControlAR Monitor " + Versao.atual());
         palco.setScene(cena);
-        palco.setMinWidth(1100);
-        palco.setMinHeight(700);
+        palco.setMinWidth(Math.min(900, tela.getWidth()));
+        palco.setMinHeight(Math.min(600, tela.getHeight()));
+        palco.setMaximized(true);
+        // F11 liga/desliga a tela cheia (Esc também sai).
+        palco.setFullScreenExitHint("Tela cheia: F11 ou Esc para sair");
+        cena.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, e -> {
+            if (e.getCode() == javafx.scene.input.KeyCode.F11) {
+                palco.setFullScreen(!palco.isFullScreen());
+                e.consume();
+            }
+        });
         palco.show();
+        if (Boolean.getBoolean("controlar.telacheia")) {
+            palco.setFullScreen(true); // -Dcontrolar.telacheia=true abre direto em tela cheia
+        }
         if (Boolean.getBoolean("controlar.autoconectar")) {
             Platform.runLater(this::alternarConexao); // demonstração: conecta ao abrir
         }
