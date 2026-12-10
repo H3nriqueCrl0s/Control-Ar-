@@ -38,12 +38,12 @@ public final class ServicoLeitura implements AutoCloseable {
     static final int LIMITE_SEM_RESPOSTA = 3;
     static final Duration ESPERA_SEM_RESPOSTA = Duration.ofSeconds(10);
     /**
-     * Pausa curta tolerada. O mestre mesh (placa V2) para de responder o Modbus por 1 a 6 s a cada 20-35 s
+     * Pausa curta tolerada. O mestre mesh (placa V2) para de responder o Modbus por 1 a 9 s a cada 20-80 s
      * enquanto cuida da rede mesh, e volta sozinho. Um timeout dentro desse tempo, contado da última leitura
      * boa, não vira falha na tela nem no relatório: os cards ficam com a última leitura. Passou disso, a
      * falha aparece normalmente.
      */
-    static final Duration CARENCIA_PAUSA = Duration.ofSeconds(10);
+    static final Duration CARENCIA_PAUSA = Duration.ofSeconds(15);
 
     private final FonteDeDados fonte;
     private final int quantidade;
