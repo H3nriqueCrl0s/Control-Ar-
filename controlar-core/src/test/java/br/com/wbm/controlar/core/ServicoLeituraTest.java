@@ -144,8 +144,10 @@ class ServicoLeituraTest {
         f.roteiroLeitura.add("ok");
         f.roteiroLeitura.add(new FalhaComunicacao(ResultadoLeitura.TIMEOUT, "sem resposta"));
         Registro r = new Registro();
-        ServicoLeitura s = new ServicoLeitura(f, 1, Duration.ofSeconds(1), r, relogio);
+        RelogioMovel rel = new RelogioMovel();
+        ServicoLeitura s = new ServicoLeitura(f, 1, Duration.ofSeconds(1), r, rel);
         s.passo();
+        rel.agora = rel.agora.plus(ServicoLeitura.CARENCIA_PAUSA); // passou da pausa tolerada
         s.passo();
         assertEquals(ResultadoLeitura.TIMEOUT, r.varreduras.get(1).resultado());
         assertTrue(f.conectado);
@@ -163,6 +165,7 @@ class ServicoLeituraTest {
         Registro r = new Registro();
         ServicoLeitura s = new ServicoLeitura(f, 1, Duration.ofSeconds(1), r, relogioMovel);
         s.passo(); // conecta e lê ok
+        relogioMovel.agora = relogioMovel.agora.plus(ServicoLeitura.CARENCIA_PAUSA); // falhas já não são pausa curta
         s.passo();
         s.passo();
         s.passo(); // 3ª falha seguida: passa a esperar
@@ -183,6 +186,50 @@ class ServicoLeituraTest {
         s.passo(); // ritmo normal de novo
         assertEquals(7, r.varreduras.size());
         assertTrue(f.conectado);
+    }
+
+    /** Mestre mesh: some por poucos segundos e volta. A tela não vê falha; passou da carência, vê. */
+    @Test
+    void pausaCurtaDoMestreMeshNaoViraFalha() {
+        FonteRoteiro f = new FonteRoteiro();
+        f.roteiroLeitura.add("ok");
+        f.roteiroLeitura.add(new FalhaComunicacao(ResultadoLeitura.TIMEOUT, "sem resposta"));
+        f.roteiroLeitura.add(new FalhaComunicacao(ResultadoLeitura.TIMEOUT, "sem resposta"));
+        f.roteiroLeitura.add("ok");
+        RelogioMovel rel = new RelogioMovel();
+        Registro r = new Registro();
+        ServicoLeitura s = new ServicoLeitura(f, 1, Duration.ofSeconds(1), r, rel);
+        s.passo(); // conecta e lê ok
+        rel.agora = rel.agora.plusSeconds(3);
+        s.passo(); // pausa de 3 s: escondida
+        rel.agora = rel.agora.plusSeconds(3);
+        s.passo(); // 6 s: ainda escondida
+        rel.agora = rel.agora.plusSeconds(1);
+        s.passo(); // voltou
+        assertEquals(2, r.varreduras.size());
+        assertTrue(r.varreduras.stream().allMatch(Varredura::sucesso));
+        assertEquals(1, s.pausasToleradas());
+
+        // Agora some por mais que a carência: a falha aparece
+        for (int i = 0; i < 2; i++) {
+            f.roteiroLeitura.add(new FalhaComunicacao(ResultadoLeitura.TIMEOUT, "sem resposta"));
+        }
+        rel.agora = rel.agora.plusSeconds(5);
+        s.passo(); // escondida
+        rel.agora = rel.agora.plus(ServicoLeitura.CARENCIA_PAUSA);
+        s.passo(); // passou da carência
+        assertEquals(3, r.varreduras.size());
+        assertEquals(ResultadoLeitura.TIMEOUT, r.varreduras.get(2).resultado());
+    }
+
+    @Test
+    void primeiraFalhaLogoAposConectarApareceNaHora() {
+        FonteRoteiro f = new FonteRoteiro();
+        f.roteiroLeitura.add(new FalhaComunicacao(ResultadoLeitura.TIMEOUT, "sem resposta"));
+        Registro r = new Registro();
+        ServicoLeitura s = new ServicoLeitura(f, 1, Duration.ofSeconds(1), r, relogio);
+        s.passo();
+        assertEquals(ResultadoLeitura.TIMEOUT, r.varreduras.get(0).resultado());
     }
 
     @Test

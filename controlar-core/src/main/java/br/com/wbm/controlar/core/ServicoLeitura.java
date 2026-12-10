@@ -37,6 +37,13 @@ public final class ServicoLeitura implements AutoCloseable {
      */
     static final int LIMITE_SEM_RESPOSTA = 3;
     static final Duration ESPERA_SEM_RESPOSTA = Duration.ofSeconds(10);
+    /**
+     * Pausa curta tolerada. O mestre mesh (placa V2) para de responder o Modbus por 1 a 6 s a cada 20-35 s
+     * enquanto cuida da rede mesh, e volta sozinho. Um timeout dentro desse tempo, contado da última leitura
+     * boa, não vira falha na tela nem no relatório: os cards ficam com a última leitura. Passou disso, a
+     * falha aparece normalmente.
+     */
+    static final Duration CARENCIA_PAUSA = Duration.ofSeconds(10);
 
     private final FonteDeDados fonte;
     private final int quantidade;
@@ -48,6 +55,9 @@ public final class ServicoLeitura implements AutoCloseable {
     private java.time.Instant proximaLeituraFirmware = java.time.Instant.MIN;
     private int semRespostaSeguidas;
     private java.time.Instant esperarAte = java.time.Instant.MIN;
+    private java.time.Instant ultimaLeituraBoa;
+    private java.time.Instant inicioPausa;
+    private long pausasToleradas;
 
     public ServicoLeitura(FonteDeDados fonte, int quantidade, Duration intervalo, Ouvinte ouvinte) {
         this(fonte, quantidade, intervalo, ouvinte, Clock.systemDefaultZone());
@@ -124,6 +134,11 @@ public final class ServicoLeitura implements AutoCloseable {
         return estado;
     }
 
+    /** Quantas pausas curtas do mestre foram toleradas sem mostrar falha desde que conectou. */
+    public long pausasToleradas() {
+        return pausasToleradas;
+    }
+
     /** Um passo do ciclo: conecta se preciso, senão lê. Visível para testes. */
     void passo() {
         if (relogio.instant().isBefore(esperarAte)) {
@@ -145,6 +160,8 @@ public final class ServicoLeitura implements AutoCloseable {
         try {
             fonte.conectar();
             semRespostaSeguidas = 0;
+            ultimaLeituraBoa = null; // depois de (re)conectar, a primeira falha aparece na hora
+            inicioPausa = null;
             mudarEstado(EstadoConexao.CONECTADO, fonte.descricao());
             proximaLeituraFirmware = java.time.Instant.MIN;
             ler();
@@ -181,15 +198,41 @@ public final class ServicoLeitura implements AutoCloseable {
             if (f.tipo().exigeReconexao()) {
                 fonte.desconectar();
                 mudarEstado(EstadoConexao.RECONECTANDO, f.getMessage());
+            } else if (dentroDaCarencia(f.tipo())) {
+                return; // pausa curta do mestre: tela continua com a última leitura boa
             }
         }
         if (v.sucesso()) {
             semRespostaSeguidas = 0;
+            if (inicioPausa != null) {
+                pausasToleradas++;
+                LOG.log(System.Logger.Level.INFO, "{0}: mestre voltou após pausa de {1} ms (tolerada)",
+                        fonte.descricao(), Duration.between(inicioPausa, relogio.instant()).toMillis());
+                inicioPausa = null;
+            }
+            ultimaLeituraBoa = relogio.instant();
+        } else {
+            inicioPausa = null;
         }
         ouvinte.aoLerVarredura(v);
         if (v.sucesso()) {
             lerFirmwareSeDevido();
         }
+    }
+
+    /** Timeout antes de passar {@link #CARENCIA_PAUSA} da última leitura boa? */
+    private boolean dentroDaCarencia(ResultadoLeitura tipo) {
+        if (tipo != ResultadoLeitura.TIMEOUT || ultimaLeituraBoa == null) {
+            return false;
+        }
+        java.time.Instant agora = relogio.instant();
+        if (Duration.between(ultimaLeituraBoa, agora).compareTo(CARENCIA_PAUSA) >= 0) {
+            return false;
+        }
+        if (inicioPausa == null) {
+            inicioPausa = agora;
+        }
+        return true;
     }
 
     private void lerFirmwareSeDevido() {
