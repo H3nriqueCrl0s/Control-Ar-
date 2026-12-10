@@ -31,6 +31,28 @@ class SinalValvulaTest {
         assertTrue(l.get(3).resumo().startsWith("RAZOÁVEL"));
     }
 
+    /** Mestre mesh com válvula mesh: sem RSSI/SNR (só existem no LoRa), rede vem de cLora/cMesh. */
+    @Test
+    void valvulaMesh() {
+        String json = "[{\"id\":1,\"rssi\":0.0,\"snr\":0.0,\"qGeral\":91.0,\"qTxtGeral\":\"MUITO BOA\","
+                + "\"maturidade\":\"consolidado\",\"cLora\":0,\"cMesh\":42,\"remReal\":0},"
+                + "{\"id\":2,\"rssi\":-95.0,\"snr\":6.0,\"qGeral\":80.0,\"qTxtGeral\":\"BOA\","
+                + "\"maturidade\":\"consolidado\",\"cLora\":10,\"cMesh\":5,\"remReal\":2},"
+                + "{\"id\":3,\"rssi\":-110.0,\"snr\":-3.0,\"qGeral\":60.0,\"qTxtGeral\":\"RAZOAVEL\","
+                + "\"maturidade\":\"consolidado\",\"cLora\":8,\"cMesh\":0,\"remReal\":5}]";
+        List<SinalValvula> l = SinalValvula.lerJson(json, Instant.now());
+        assertEquals("Mesh", l.get(0).rede());
+        assertTrue(l.get(0).viaMesh());
+        assertEquals("MUITO BOA · via Mesh", l.get(0).resumo());
+        assertEquals(SinalValvula.Nivel.BOM, l.get(0).nivel());
+        assertEquals("LoRa+Mesh", l.get(1).rede());
+        assertEquals("BOA · -95 dBm · SNR 6 · via LoRa+Mesh", l.get(1).resumo());
+        assertEquals("LoRa(R05)", l.get(2).rede());
+        assertFalse(l.get(2).viaMesh());
+        // JSON antigo, sem os contadores: sem rede, texto igual ao de antes
+        assertEquals("", SinalValvula.lerJson(JSON, Instant.now()).getFirst().rede());
+    }
+
     @Test
     void listaVazia() {
         assertTrue(SinalValvula.lerJson("[]", Instant.now()).isEmpty());

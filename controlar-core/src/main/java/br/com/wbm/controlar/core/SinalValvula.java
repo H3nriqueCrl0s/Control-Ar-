@@ -17,9 +17,36 @@ import java.util.regex.Pattern;
  * @param qualidade     qualidade geral 0-100 (negativo = ainda coletando)
  * @param classificacao texto do mestre: MUITO BOA, BOA, RAZOAVEL, RUIM, ..., "----" se offline
  * @param maturidade    offline, aguardando, coletando, preliminar ou consolidado
+ * @param rede          por onde a válvula chegou ao mestre, como a coluna "Rede" do dashboard:
+ *                      "LoRa", "LoRa(R05)" (repassada pela válvula 5), "Mesh", "LoRa+Mesh" ou "" (nada ainda)
  */
 public record SinalValvula(int id, double rssi, double snr, double qualidade, String classificacao,
-                           String maturidade, Instant lidoEm) {
+                           String maturidade, Instant lidoEm, String rede) {
+
+    /** Sem a rede (mestre antigo ou simulador). */
+    public SinalValvula(int id, double rssi, double snr, double qualidade, String classificacao,
+                        String maturidade, Instant lidoEm) {
+        this(id, rssi, snr, qualidade, classificacao, maturidade, lidoEm, "");
+    }
+
+    /** A válvula fala com o mestre pela rede Mesh (Wi-Fi), só ou junto com o LoRa? */
+    public boolean viaMesh() {
+        return rede.contains("Mesh");
+    }
+
+    /**
+     * Mesma regra do dashboard do mestre: contadores de recepção por LoRa (cLora) e por Mesh (cMesh)
+     * e o remetente real do último pacote LoRa (remReal, quando outra válvula repassou).
+     */
+    static String rede(long cLora, long cMesh, int remReal, int id) {
+        if (cLora > 0 && cMesh > 0) {
+            return "LoRa+Mesh";
+        }
+        if (cLora > 0) {
+            return remReal > 0 && remReal != id ? String.format(Locale.ROOT, "LoRa(R%02d)", remReal) : "LoRa";
+        }
+        return cMesh > 0 ? "Mesh" : "";
+    }
 
     public enum Nivel { BOM, MEDIO, RUIM, SEM_DADO }
 
@@ -36,7 +63,8 @@ public record SinalValvula(int id, double rssi, double snr, double qualidade, St
                 continue;
             }
             lista.add(new SinalValvula(id, numero(o, "rssi"), numero(o, "snr"), numero(o, "qGeral"),
-                    texto(o, "qTxtGeral"), texto(o, "maturidade"), agora));
+                    texto(o, "qTxtGeral"), texto(o, "maturidade"), agora,
+                    rede((long) numero(o, "cLora"), (long) numero(o, "cMesh"), (int) numero(o, "remReal"), id)));
         }
         return lista;
     }
@@ -58,7 +86,10 @@ public record SinalValvula(int id, double rssi, double snr, double qualidade, St
         return Nivel.RUIM;
     }
 
-    /** Texto curto para o card, ex.: "BOA · -92 dBm · SNR 7". */
+    /**
+     * Texto curto para o card, ex.: "BOA · -92 dBm · SNR 7". RSSI/SNR são só do LoRa direto: numa válvula
+     * só Mesh o mestre manda 0 e o texto mostra "BOA · via Mesh".
+     */
     public String resumo() {
         if ("offline".equals(maturidade)) {
             return "sem comunicação";
@@ -69,10 +100,11 @@ public record SinalValvula(int id, double rssi, double snr, double qualidade, St
             case "AGUARDANDO" -> "aguardando";
             default -> classificacao;
         };
+        String via = rede.isEmpty() || rede.equals("LoRa") ? "" : " · via " + rede;
         if (rssi == 0 && snr == 0) {
-            return c;
+            return c + via;
         }
-        return String.format(Locale.ROOT, "%s · %.0f dBm · SNR %.0f", c, rssi, snr);
+        return String.format(Locale.ROOT, "%s · %.0f dBm · SNR %.0f", c, rssi, snr) + via;
     }
 
     private static double numero(String o, String campo) {
