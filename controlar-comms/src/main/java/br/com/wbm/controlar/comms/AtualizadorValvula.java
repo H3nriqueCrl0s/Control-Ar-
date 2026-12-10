@@ -415,8 +415,10 @@ public final class AtualizadorValvula {
                 java.util.List<SinalValvula> l = new java.util.ArrayList<>();
                 for (int i = 1; i <= 20; i++) {
                     boolean off = i == 7;
-                    l.add(new SinalValvula(i, off ? 0 : -85 - (i * 3 % 30), off ? 0 : 9 - (i * 7 % 15), off ? 0 : 50 + (i * 13 % 45),
-                            off ? "----" : c[i % c.length], off ? "offline" : "consolidado", Instant.now()));
+                    boolean mesh = i >= 15 && i <= 18; // válvulas mesh: sem RSSI/SNR, que são só do LoRa
+                    l.add(new SinalValvula(i, off || mesh ? 0 : -85 - (i * 3 % 30), off || mesh ? 0 : 9 - (i * 7 % 15),
+                            off ? 0 : 50 + (i * 13 % 45), off ? "----" : c[i % c.length], off ? "offline" : "consolidado",
+                            Instant.now(), off ? "" : mesh ? "Mesh" : "LoRa"));
                 }
                 return l;
             }

@@ -285,6 +285,10 @@ final class CardValvula extends VBox {
         String hora = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
                 .format(s.lidoEm().atZone(java.time.ZoneId.systemDefault()));
         sinalData.setText((corte > 0 ? resumo.substring(corte + 3) + " · " : "") + hora);
+        sinal.setTooltip(new javafx.scene.control.Tooltip(s.rede().isEmpty()
+                ? "Qualidade da comunicação no dashboard do mestre."
+                : "Qualidade da comunicação no dashboard do mestre. Rede: " + s.rede()
+                  + (s.viaMesh() && s.rssi() == 0 ? " (RSSI/SNR só existem no LoRa)" : "")));
         sinal.getStyleClass().add(switch (s.nivel()) {
             case BOM -> "texto-ok";
             case MEDIO -> "texto-alerta";
