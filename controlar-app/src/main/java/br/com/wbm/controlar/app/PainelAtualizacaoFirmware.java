@@ -59,6 +59,8 @@ final class PainelAtualizacaoFirmware extends VBox {
     private final AtualizadorValvula atualizador;
     private final java.util.function.Consumer<InfoValvulaWifi> aoLerCiclos;
     final Button lerCiclos = new Button("Ler ciclos da válvula");
+    final Button sairSetup = new Button("Sair do modo setup");
+    final Button sairSetupTodas = new Button("Sair do setup de todas…");
 
     final ComboBox<Integer> valvula = new ComboBox<>();
     final PasswordField senha = new PasswordField();
@@ -129,7 +131,19 @@ final class PainelAtualizacaoFirmware extends VBox {
         lerCiclos.setOnAction(e -> lerCiclos());
         lerCiclos.setTooltip(new javafx.scene.control.Tooltip(
                 "Entra na rede da válvula, lê o contador de ciclos e a versão e mostra no card. Não muda nada na válvula."));
+        sairSetup.setOnAction(e -> {
+            if (valvula.getValue() != null) {
+                confirmarSairSetup(java.util.List.of(valvula.getValue()));
+            }
+        });
+        sairSetup.setTooltip(new javafx.scene.control.Tooltip(
+                "Entra na rede da válvula e faz o mesmo que \"Sair\" → \"SIM, INICIAR VÁLVULA\" na página dela: "
+                        + "a válvula volta ao modo operação e reinicia."));
+        sairSetupTodas.setOnAction(e -> procurarTodasParaSair());
+        sairSetupTodas.setTooltip(new javafx.scene.control.Tooltip(
+                "Procura todas as redes VALVULA_n que o PC está vendo e tira cada uma do modo setup, uma por vez."));
         g.addRow(0, rotulo("Válvula"), valvula, new HBox(8, procurar, lerCiclos), redeStatus);
+        g.add(new HBox(8, sairSetup, sairSetupTodas), 2, 2, 2, 1);
         g.addRow(1, rotulo("Senha da rede"), senha);
         GridPane.setColumnSpan(senha, 1);
         Label dicaSenha = new Label("Senha padrão do modo setup da válvula. Só mude se o firmware usar outra.");
@@ -450,6 +464,166 @@ final class PainelAtualizacaoFirmware extends VBox {
         });
     }
 
+    /** Vê quais redes VALVULA_n estão no ar e pergunta se tira todas do modo setup. */
+    private void procurarTodasParaSair() {
+        if (ocupado) {
+            return;
+        }
+        int total = valvula.getItems().size();
+        sairSetupTodas.setDisable(true);
+        etapa.getStyleClass().removeAll("texto-ok", "texto-erro", "texto-alerta");
+        etapa.setText("Procurando válvulas em modo setup…");
+        Thread.ofVirtual().start(() -> {
+            java.util.List<Integer> achadas = new java.util.ArrayList<>();
+            String falha = null;
+            try {
+                java.util.List<String> vis = wifi.redesVisiveis();
+                for (int n = 1; n <= total; n++) {
+                    if (vis.contains(AtualizadorValvula.ssid(n))) {
+                        achadas.add(n);
+                    }
+                }
+            } catch (IOException e) {
+                falha = e.getMessage();
+            }
+            String ff = falha;
+            Platform.runLater(() -> {
+                atualizarBotoes();
+                if (ff != null) {
+                    etapa.setText("✗ Wi-Fi indisponível: " + ff);
+                    etapa.getStyleClass().add("texto-erro");
+                } else if (achadas.isEmpty()) {
+                    etapa.setText("Nenhuma rede VALVULA_1 a VALVULA_" + total + " apareceu. Nenhuma válvula parece estar em modo setup perto do PC.");
+                    etapa.getStyleClass().add("texto-alerta");
+                } else {
+                    etapa.setText("");
+                    confirmarSairSetup(achadas);
+                }
+            });
+        });
+    }
+
+    private void confirmarSairSetup(java.util.List<Integer> nos) {
+        if (ocupado || nos.isEmpty()) {
+            return;
+        }
+        String lista = nos.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(", "));
+        String texto = (nos.size() == 1
+                ? "Tirar a válvula " + lista + " do modo setup?\n\nO PC vai entrar na rede " + AtualizadorValvula.ssid(nos.getFirst())
+                : "Tirar " + nos.size() + " válvulas do modo setup (" + lista + ")?\n\nO PC vai entrar na rede de cada uma, uma por vez,")
+                + " e fazer o mesmo que \"Sair\" → \"SIM, INICIAR VÁLVULA\" na página da válvula. Ela volta ao modo "
+                + "operação e reinicia; a rede VALVULA_n some.\n\nSe o motor estiver se movendo, a válvula recusa.";
+        ButtonType sairBt = new ButtonType("Sair do modo setup", ButtonBar.ButtonData.OK_DONE);
+        ButtonType cancelarBt = new ButtonType("Cancelar", ButtonBar.ButtonData.CANCEL_CLOSE);
+        Alert confirma = new Alert(Alert.AlertType.CONFIRMATION, texto, sairBt, cancelarBt);
+        confirma.setHeaderText(nos.size() == 1 ? "Sair do modo setup: válvula " + lista : "Sair do modo setup: " + nos.size() + " válvulas");
+        confirma.initOwner(janela.get());
+        Tema.aplicar(confirma);
+        if (confirma.showAndWait().orElse(cancelarBt) != sairBt) {
+            return;
+        }
+        sairSetupAgora(nos, senha.getText());
+    }
+
+    /** Tira as válvulas do modo setup, uma por vez, fora da thread da tela. */
+    void sairSetupAgora(java.util.List<Integer> nos, String senhaRede) {
+        if (!reservarWifi.getAsBoolean()) {
+            return;
+        }
+        ocupado = true;
+        atualizarBotoes();
+        barra.setProgress(0);
+        etapa.getStyleClass().removeAll("texto-ok", "texto-erro", "texto-alerta");
+        Thread.ofVirtual().start(() -> {
+            int ok = 0;
+            try {
+                for (int i = 0; i < nos.size(); i++) {
+                    int no = nos.get(i);
+                    int feitas = i;
+                    AtualizadorValvula.Ouvinte ouvinte = new AtualizadorValvula.Ouvinte() {
+                        @Override
+                        public void etapa(String t) {
+                            Platform.runLater(() -> etapa.setText((nos.size() > 1 ? "[" + (feitas + 1) + "/" + nos.size() + "] " : "") + t));
+                        }
+
+                        @Override
+                        public void progresso(double f) {
+                            Platform.runLater(() -> barra.setProgress((feitas + f) / nos.size()));
+                        }
+                    };
+                    AtualizadorValvula.SaidaSetup r = null;
+                    String falha = null;
+                    try {
+                        r = atualizador.sairDoSetup(no, senhaRede, ouvinte);
+                    } catch (IOException e) {
+                        falha = e.getMessage();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        falha = "Interrompido.";
+                    }
+                    if (r != null && r.aceito()) {
+                        ok++;
+                    }
+                    AtualizadorValvula.SaidaSetup fr = r;
+                    String ff = falha;
+                    Platform.runLater(() -> registrarSaida(no, fr, ff));
+                    if (falha != null && falha.contains("cancelad")) {
+                        break;
+                    }
+                }
+            } finally {
+                liberarWifi.run();
+            }
+            int fOk = ok;
+            Platform.runLater(() -> {
+                ocupado = false;
+                atualizarBotoes();
+                mostrarRedeAtual();
+                barra.setProgress(1);
+                if (nos.size() > 1) {
+                    etapa.getStyleClass().removeAll("texto-ok", "texto-erro", "texto-alerta");
+                    etapa.setText((fOk == nos.size() ? "✓ " : "⚠ ") + fOk + " de " + nos.size()
+                            + " válvulas saíram do modo setup. Veja o histórico abaixo.");
+                    etapa.getStyleClass().add(fOk == nos.size() ? "texto-ok" : "texto-alerta");
+                }
+            });
+        });
+    }
+
+    private void registrarSaida(int no, AtualizadorValvula.SaidaSetup r, String falha) {
+        String texto;
+        String estilo;
+        LogEventos.Tipo tipo;
+        if (r == null) {
+            texto = "✗ Válvula " + no + ": não saiu do modo setup: " + falha;
+            estilo = "texto-erro";
+            tipo = LogEventos.Tipo.ERRO;
+        } else if (!r.aceito()) {
+            texto = "✗ Válvula " + no + " recusou sair do modo setup: o motor está se movendo. Espere parar e tente de novo.";
+            estilo = "texto-erro";
+            tipo = LogEventos.Tipo.ERRO;
+        } else if (r.confirmado()) {
+            texto = "✓ Válvula " + no + " saiu do modo setup e está reiniciando em modo operação.";
+            estilo = "texto-ok";
+            tipo = LogEventos.Tipo.OK;
+        } else {
+            texto = "⚠ Válvula " + no + ": comando enviado, mas a rede " + AtualizadorValvula.ssid(no)
+                    + " não caiu em 20 s. Confira se ela saiu do modo setup.";
+            estilo = "texto-alerta";
+            tipo = LogEventos.Tipo.ALERTA;
+        }
+        etapa.setText(texto);
+        etapa.getStyleClass().removeAll("texto-ok", "texto-erro", "texto-alerta");
+        etapa.getStyleClass().add(estilo);
+        log.get().registrar(no, texto.substring(2), null, tipo);
+        historico.getChildren().remove(historicoVazio);
+        Label item = new Label(HORA.format(LocalDateTime.now()) + "   Válvula " + String.format("%02d", no) + "   "
+                + texto.substring(2).replaceFirst("^Válvula \\d+:? ?", ""));
+        item.getStyleClass().add(estilo);
+        item.setWrapText(true);
+        historico.getChildren().addFirst(item);
+    }
+
     /** Usado pela pré-visualização. */
     void lerCiclosAgora() {
         lerCiclos();
@@ -462,6 +636,8 @@ final class PainelAtualizacaoFirmware extends VBox {
         escolher.setDisable(ocupado);
         procurar.setDisable(ocupado);
         lerCiclos.setDisable(ocupado || valvula.getValue() == null);
+        sairSetup.setDisable(ocupado || valvula.getValue() == null);
+        sairSetupTodas.setDisable(ocupado);
         valvula.setDisable(ocupado);
         senha.setDisable(ocupado);
     }

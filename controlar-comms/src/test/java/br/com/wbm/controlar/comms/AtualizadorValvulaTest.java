@@ -108,6 +108,47 @@ class AtualizadorValvulaTest {
     }
 
     @Test
+    void sairDoSetupEVoltaParaARede() throws Exception {
+        WifiFalso w = new WifiFalso();
+        EnvioFalso e = new EnvioFalso() {
+            @Override
+            public SaidaSetupValvula.Resultado sairDoSetup(Duration limite) {
+                return SaidaSetupValvula.Resultado.REINICIANDO;
+            }
+        };
+        var r = new AtualizadorValvula(w, e, Duration.ofSeconds(1)).sairDoSetup(3, "s", MUDO);
+        assertTrue(r.aceito());
+        assertTrue(r.confirmado());
+        assertEquals(List.of("conectar VALVULA_3 s", "voltar Fabrica", "esquecer VALVULA_3"), w.acoes);
+    }
+
+    @Test
+    void sairDoSetupSemTextoConfirmaQuandoOPcCaiDaRede() throws Exception {
+        WifiFalso w = new WifiFalso();
+        EnvioFalso e = new EnvioFalso() {
+            @Override
+            public SaidaSetupValvula.Resultado sairDoSetup(Duration limite) {
+                w.atual = null; // a válvula reiniciou e o Windows saiu da rede dela
+                return SaidaSetupValvula.Resultado.CONEXAO_CAIU;
+            }
+        };
+        var r = new AtualizadorValvula(w, e, Duration.ofSeconds(1)).sairDoSetup(3, "s", MUDO);
+        assertTrue(r.confirmado());
+    }
+
+    @Test
+    void sairDoSetupComMotorSeMovendoNaoConfirma() throws Exception {
+        EnvioFalso e = new EnvioFalso() {
+            @Override
+            public SaidaSetupValvula.Resultado sairDoSetup(Duration limite) {
+                return SaidaSetupValvula.Resultado.MOTOR_EM_MOVIMENTO;
+            }
+        };
+        var r = new AtualizadorValvula(new WifiFalso(), e, Duration.ofSeconds(1)).sairDoSetup(3, "s", MUDO);
+        assertFalse(r.aceito());
+    }
+
+    @Test
     void leCiclosEVoltaParaARede() throws Exception {
         WifiFalso w = new WifiFalso();
         var info = new AtualizadorValvula(w, new EnvioFalso(), Duration.ofSeconds(1)).lerInfo(3, "s", MUDO);

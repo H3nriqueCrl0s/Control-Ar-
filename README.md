@@ -164,6 +164,15 @@ Na aba Firmware, **Enviar modo setup a todas** usa o botão ENVIAR MODO SETUP da
 modo setup. **Retirar modo setup** usa `?acao=retirarSetup`. O app pede confirmação, entra no Wi-Fi do mestre,
 confere o estado na tela de registradores e volta para a rede de antes. Só funciona com o mestre em modo setup.
 
+### Tirar cada válvula do modo setup pelo Wi-Fi dela
+
+Na mesma aba, **Sair do modo setup** (válvula escolhida) e **Sair do setup de todas…** (todas as redes
+`VALVULA_<n>` que o PC está vendo) entram no Wi-Fi de cada válvula e fazem o mesmo que o menu **Sair** →
+**SIM, INICIAR VÁLVULA** da página dela (`http://192.168.4.1/?acao=sair` e depois `?acao=modomesh`, firmware
+valvula_v3_4). A válvula grava o modo operação e reinicia. O app confirma pela resposta "REINICIALIZANDO" ou
+pela queda da rede, uma válvula por vez, e volta para a rede de antes. Se o motor estiver se movendo, a
+válvula recusa (o app avisa). Não precisa do mestre em modo setup.
+
 ## Instalador Windows
 
 O operador não precisa instalar Java: o instalador traz o runtime junto.
