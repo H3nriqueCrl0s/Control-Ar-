@@ -65,6 +65,11 @@ public final class AtualizadorValvula {
             throw new IOException("Comando de modo setup não disponível.");
         }
 
+        /** Manda a válvula (com o PC na rede dela) sair do modo setup e reiniciar em operação. */
+        default SaidaSetupValvula.Resultado sairDoSetup(Duration limite) throws IOException {
+            throw new IOException("Comando de sair do modo setup não disponível.");
+        }
+
         EnvioFirmware.Resultado enviar(URI base, ArquivoFirmware arquivo, Ouvinte ouvinte, AtomicBoolean cancelado)
                 throws IOException;
     }
@@ -115,6 +120,11 @@ public final class AtualizadorValvula {
         @Override
         public Optional<Boolean> comandarSetup(boolean ativar, Duration limite) throws IOException {
             return ComandoSetupMestre.enviar(ativar, EnvioFirmware.ENDERECOS, limite);
+        }
+
+        @Override
+        public SaidaSetupValvula.Resultado sairDoSetup(Duration limite) throws IOException {
+            return SaidaSetupValvula.sair(EnvioFirmware.ENDERECOS, limite);
         }
 
         @Override
@@ -207,6 +217,62 @@ public final class AtualizadorValvula {
                 }
                 Thread.sleep(1000);
             }
+        });
+    }
+
+    /**
+     * Resultado de "sair do modo setup": o que a válvula respondeu e se dá para ter certeza de que ela
+     * reiniciou (respondeu "REINICIALIZANDO" ou o PC caiu da rede dela logo depois).
+     */
+    public record SaidaSetup(SaidaSetupValvula.Resultado resultado, boolean confirmado) {
+        public boolean aceito() {
+            return resultado != SaidaSetupValvula.Resultado.MOTOR_EM_MOVIMENTO;
+        }
+    }
+
+    /**
+     * Entra na rede da válvula em modo setup e faz o mesmo que "Sair" → "SIM, INICIAR VÁLVULA" na página
+     * dela: a válvula grava o modo operação e reinicia. Depois espera o PC cair da rede VALVULA_n (sinal de
+     * que ela reiniciou) e volta para a rede de antes.
+     */
+    public SaidaSetup sairDoSetup(int valvula, String senha, Ouvinte o) throws IOException, InterruptedException {
+        String ssid = ssid(valvula);
+        return naRedeDaValvula(valvula, senha, o, ip -> {
+            o.etapa("Mandando a válvula " + valvula + " sair do modo setup (PC com IP " + ip + ")…");
+            Instant limite = Instant.now().plus(esperaRede);
+            SaidaSetupValvula.Resultado r;
+            while (true) {
+                parouSeCancelado();
+                try {
+                    r = envio.sairDoSetup(Duration.ofSeconds(5));
+                    break;
+                } catch (IOException e) {
+                    if (Instant.now().isAfter(limite)) {
+                        throw new IOException("O PC entrou na rede " + ssid + " (IP " + ip
+                                + "), mas a página da válvula não respondeu: " + e.getMessage());
+                    }
+                    Thread.sleep(1500);
+                }
+            }
+            if (r != SaidaSetupValvula.Resultado.CONEXAO_CAIU) {
+                // REINICIANDO já é a confirmação da válvula; MOTOR_EM_MOVIMENTO não muda nada.
+                o.progresso(1.0);
+                return new SaidaSetup(r, r == SaidaSetupValvula.Resultado.REINICIANDO);
+            }
+            o.etapa("Válvula " + valvula + " reiniciando; conferindo se a rede " + ssid + " saiu do ar…");
+            Instant fim = Instant.now().plus(esperaRede.compareTo(Duration.ofSeconds(20)) < 0 ? esperaRede : Duration.ofSeconds(20));
+            boolean caiu = false;
+            while (Instant.now().isBefore(fim)) {
+                try {
+                    if (wifi.redeAtual().filter(ssid::equals).isEmpty()) {
+                        caiu = true;
+                        break;
+                    }
+                } catch (IOException ignorada) { }
+                Thread.sleep(1000);
+            }
+            o.progresso(1.0);
+            return new SaidaSetup(r, caiu);
         });
     }
 
@@ -402,6 +468,11 @@ public final class AtualizadorValvula {
             @Override
             public Optional<Boolean> comandarSetup(boolean ativar, Duration limite) {
                 return Optional.of(ativar);
+            }
+
+            @Override
+            public SaidaSetupValvula.Resultado sairDoSetup(Duration limite) {
+                return SaidaSetupValvula.Resultado.REINICIANDO;
             }
 
             @Override
