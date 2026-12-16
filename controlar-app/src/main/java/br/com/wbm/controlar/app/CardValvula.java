@@ -58,7 +58,7 @@ final class CardValvula extends VBox {
     private final Label sinalData = new Label("");
     private final Label ciclosData = new Label("");
     private final TextField lembrete = new TextField();
-    private final Label chipLembrete = new Label("LEMBRETE");
+    private final Label chipLembrete = new Label("OBS");
     private Consumer<String> aoMudarLembrete = t -> { };
     private InfoValvulaWifi infoWifi;
     private VersoesFirmware versoesMestre;
@@ -164,8 +164,8 @@ final class CardValvula extends VBox {
         HBox linhaRodape = new HBox(6, idade, espacoRodape, rodape);
         linhaRodape.setAlignment(Pos.CENTER_LEFT);
 
-        // Lembrete do operador ("olhar vazamento"...): fica salvo por mestre e válvula.
-        lembrete.setPromptText("Lembrete (ex.: olhar vazamento)");
+        // Observação do operador ("olhar vazamento"...): vale enquanto o mestre estiver conectado.
+        lembrete.setPromptText("observação (ex.: olhar vazamento)");
         lembrete.getStyleClass().add("card-lembrete");
         lembrete.setTextFormatter(new TextFormatter<String>(m -> m.getControlNewText().length() <= MAX_LEMBRETE ? m : null));
         lembrete.textProperty().addListener((o, a, n) -> {
@@ -181,7 +181,14 @@ final class CardValvula extends VBox {
         comando.setManaged(false);
         comando.setVisible(false);
 
-        getChildren().addAll(topo, grade, lembrete, linhaRodape, comando);
+        Label obs = new Label("OBS:");
+        obs.getStyleClass().add("card-obs");
+        obs.setMinWidth(Region.USE_PREF_SIZE);
+        HBox.setHgrow(lembrete, Priority.ALWAYS);
+        HBox linhaObs = new HBox(6, obs, lembrete);
+        linhaObs.setAlignment(Pos.CENTER_LEFT);
+
+        getChildren().addAll(topo, grade, linhaObs, linhaRodape, comando);
         if (aoSelecionar != null) {
             setOnMouseClicked(e -> aoSelecionar.accept(this));
         }
@@ -248,8 +255,9 @@ final class CardValvula extends VBox {
         comando.setVisible(true);
     }
 
-    /** Volta o card ao estado inicial (ao desconectar do mestre). O nº de série fica. */
+    /** Volta o card ao estado inicial (ao desconectar do mestre). O nº de série fica; a OBS é apagada. */
     void limpar() {
+        lembrete.clear();
         setpoint.setText("--");
         posicao.setText("--");
         temperatura.setText("--");

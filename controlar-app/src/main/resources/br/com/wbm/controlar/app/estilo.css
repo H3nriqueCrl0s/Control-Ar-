@@ -113,7 +113,8 @@
 .serie-incompleta { -fx-border-color: -c-manual; -fx-border-radius: 3; }
 .card-sinal { -fx-font-weight: bold; -fx-font-size: 12px; }
 .card-comando { -fx-font-size: 11px; }
-/* Lembrete do operador: verde WBM com texto preto, para não confundir com as cores de status. */
+.card-obs { -fx-text-fill: -c-texto-2; -fx-font-weight: bold; -fx-font-size: 12px; }
+/* OBS do operador: verde WBM com texto preto, para não confundir com as cores de status. */
 .chip-lembrete { -fx-background-color: -c-acento; -fx-text-fill: -c-sobre-acento; -fx-font-size: 10px; -fx-padding: 1 6 1 6; }
 .card-lembrete { -fx-font-size: 12px; -fx-padding: 3 6 3 6; }
 .card-lembrete.lembrete-ativo {
