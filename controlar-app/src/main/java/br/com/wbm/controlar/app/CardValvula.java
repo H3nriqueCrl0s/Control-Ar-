@@ -34,6 +34,7 @@ import java.util.function.Consumer;
  */
 final class CardValvula extends VBox {
     private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.systemDefault());
+    static final int MAX_LEMBRETE = 120;
     private static final String[] ESTADOS = {"card-ok", "card-erro", "card-semcom", "card-simulacao",
             "card-manual", "card-semresposta", "card-aguardando", "card-sim-ok", "card-sim-erro", "card-naocadastrada"};
 
@@ -56,6 +57,9 @@ final class CardValvula extends VBox {
     private final Label sinal = new Label("não lido");
     private final Label sinalData = new Label("");
     private final Label ciclosData = new Label("");
+    private final TextField lembrete = new TextField();
+    private final Label chipLembrete = new Label("OBS");
+    private Consumer<String> aoMudarLembrete = t -> { };
     private InfoValvulaWifi infoWifi;
     private VersoesFirmware versoesMestre;
     private IdadeDado idadeDado = new IdadeDado();
@@ -95,7 +99,11 @@ final class CardValvula extends VBox {
         });
         marcarSerieIncompleta();
         titulo.setMinWidth(Region.USE_PREF_SIZE);
-        HBox topo = new HBox(10, titulo, espaco, estadoBox);
+        chipLembrete.getStyleClass().addAll("chip", "chip-lembrete");
+        chipLembrete.setMinWidth(Region.USE_PREF_SIZE);
+        chipLembrete.setVisible(false);
+        chipLembrete.setManaged(false);
+        HBox topo = new HBox(8, titulo, chipLembrete, espaco, estadoBox);
         topo.setAlignment(Pos.CENTER_LEFT);
         HBox campoSerie = new HBox(serie);
 
@@ -156,6 +164,16 @@ final class CardValvula extends VBox {
         HBox linhaRodape = new HBox(6, idade, espacoRodape, rodape);
         linhaRodape.setAlignment(Pos.CENTER_LEFT);
 
+        // Observação do operador ("olhar vazamento"...): vale enquanto o mestre estiver conectado.
+        lembrete.setPromptText("observação (ex.: olhar vazamento)");
+        lembrete.getStyleClass().add("card-lembrete");
+        lembrete.setTextFormatter(new TextFormatter<String>(m -> m.getControlNewText().length() <= MAX_LEMBRETE ? m : null));
+        lembrete.textProperty().addListener((o, a, n) -> {
+            marcarLembrete();
+            aoMudarLembrete.accept(n.strip());
+        });
+        lembrete.setOnAction(e -> requestFocus());
+
         comando.getStyleClass().add("card-comando");
         comando.setWrapText(true);
         comando.setMaxWidth(234);
@@ -163,7 +181,14 @@ final class CardValvula extends VBox {
         comando.setManaged(false);
         comando.setVisible(false);
 
-        getChildren().addAll(topo, grade, linhaRodape, comando);
+        Label obs = new Label("OBS:");
+        obs.getStyleClass().add("card-obs");
+        obs.setMinWidth(Region.USE_PREF_SIZE);
+        HBox.setHgrow(lembrete, Priority.ALWAYS);
+        HBox linhaObs = new HBox(6, obs, lembrete);
+        linhaObs.setAlignment(Pos.CENTER_LEFT);
+
+        getChildren().addAll(topo, grade, linhaObs, linhaRodape, comando);
         if (aoSelecionar != null) {
             setOnMouseClicked(e -> aoSelecionar.accept(this));
         }
@@ -176,6 +201,28 @@ final class CardValvula extends VBox {
 
     void definirSerie(String valor) {
         serie.setText(valor == null ? "" : valor);
+    }
+
+    /** Mostra o lembrete salvo, sem gravar de novo; depois, cada mudança vai para {@code aoMudar}. */
+    void definirLembrete(String texto, Consumer<String> aoMudar) {
+        aoMudarLembrete = t -> { };
+        lembrete.setText(texto == null ? "" : texto);
+        aoMudarLembrete = aoMudar == null ? t -> { } : aoMudar;
+    }
+
+    String lembrete() {
+        return lembrete.getText().strip();
+    }
+
+    private void marcarLembrete() {
+        boolean tem = !lembrete.getText().isBlank();
+        chipLembrete.setVisible(tem);
+        chipLembrete.setManaged(tem);
+        chipLembrete.setTooltip(tem ? new javafx.scene.control.Tooltip(lembrete.getText().strip()) : null);
+        lembrete.getStyleClass().remove("lembrete-ativo");
+        if (tem) {
+            lembrete.getStyleClass().add("lembrete-ativo");
+        }
     }
 
     void marcarSelecionado(boolean selecionado) {
@@ -208,8 +255,9 @@ final class CardValvula extends VBox {
         comando.setVisible(true);
     }
 
-    /** Volta o card ao estado inicial (ao desconectar do mestre). O nº de série fica. */
+    /** Volta o card ao estado inicial (ao desconectar do mestre). O nº de série fica; a OBS é apagada. */
     void limpar() {
+        lembrete.clear();
         setpoint.setText("--");
         posicao.setText("--");
         temperatura.setText("--");

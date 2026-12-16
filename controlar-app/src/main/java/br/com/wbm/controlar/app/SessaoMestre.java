@@ -262,7 +262,10 @@ final class SessaoMestre {
         rodape = new HBox(16, nomeRodape, estado, resumo, ultima);
         rodape.setAlignment(Pos.CENTER_LEFT);
         selecionar(1);
-        deviceId.textProperty().addListener((o, a, n) -> j.aoMudarSessao(this));
+        deviceId.textProperty().addListener((o, a, n) -> {
+            j.aoMudarSessao(this);
+            mostrarLembretes();
+        });
     }
 
     // --- Preferências deste mestre (porta, baud, ID e válvulas da última conexão) ---
@@ -328,6 +331,44 @@ final class SessaoMestre {
             return "alerta";
         }
         return mestreRespondendo ? "ok" : "erro";
+    }
+
+    // --- Lembretes do operador em cada card, guardados por ID do mestre e válvula ---
+
+    private static java.util.prefs.Preferences prefsLembretes() {
+        return java.util.prefs.Preferences.userNodeForPackage(JanelaPrincipal.class).node("lembretes");
+    }
+
+    /** "m120v3"; sem ID digitado, usa a posição do mestre no app ("s1v3"). */
+    private String chaveLembrete(int no) {
+        String id = servico != null && cfgAtual != null ? String.valueOf(cfgAtual.deviceId()) : deviceId.getText().strip();
+        return (id.isEmpty() ? "s" + numero : "m" + id) + "v" + no;
+    }
+
+    /** Põe em cada card o lembrete salvo para o mestre atual. */
+    private void mostrarLembretes() {
+        for (CardValvula c : cards) {
+            String chave = chaveLembrete(c.no());
+            String salvo;
+            try {
+                salvo = prefsLembretes().get(chave, "");
+            } catch (RuntimeException e) {
+                salvo = "";
+            }
+            c.definirLembrete(salvo, t -> salvarLembrete(chave, t));
+        }
+    }
+
+    private static void salvarLembrete(String chave, String texto) {
+        try {
+            if (texto.isEmpty()) {
+                prefsLembretes().remove(chave);
+            } else {
+                prefsLembretes().put(chave, texto);
+            }
+        } catch (RuntimeException e) {
+            // Sem onde salvar: vale só nesta sessão.
+        }
     }
 
     // --- Ciclos (contagem lida da própria válvula pelo Wi-Fi), guardados por ID do mestre ---
@@ -529,6 +570,7 @@ final class SessaoMestre {
             cards.add(card);
         }
         grade.getChildren().setAll(cards);
+        mostrarLembretes();
         cards.forEach(c -> c.mostrarFirmware(versoesAtuais));
         resumo.setText("");
         anteriores.clear();
