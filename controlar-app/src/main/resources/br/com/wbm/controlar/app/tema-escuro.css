@@ -1,35 +1,39 @@
-/* Tema escuro: só cores. O layout fica em estilo.css. */
+/* Tema escuro: só cores. O layout fica em estilo.css.
+ * Paleta da logo WBM Technology: verde-limão #00FC00, preto e branco. */
 .root {
-    -fx-base: #232b36;
-    -fx-background: #121821;
-    -fx-control-inner-background: #18202b;
-    -fx-control-inner-background-alt: #1c2530;
-    -fx-accent: #2f80ed;
-    -fx-focus-color: #2f80ed;
-    -fx-faint-focus-color: #2f80ed22;
-    -fx-text-base-color: #e6eaf0;
-    -fx-text-background-color: #e6eaf0;
-    -fx-prompt-text-fill: #6b7686;
+    -fx-base: #262626;
+    -fx-background: #111111;
+    -fx-control-inner-background: #1a1a1a;
+    -fx-control-inner-background-alt: #1f1f1f;
+    -fx-accent: #00c800;
+    -fx-focus-color: #00fc00;
+    -fx-faint-focus-color: #00fc0022;
+    -fx-text-base-color: #f2f2f2;
+    -fx-text-background-color: #f2f2f2;
+    -fx-prompt-text-fill: #6f6f6f;
 
-    -c-fundo: #0e131a;
-    -c-lateral: #151c25;
-    -c-painel: #18202a;
-    -c-painel-borda: #263140;
-    -c-card: #1b2430;
-    -c-card-borda: #2a3646;
-    -c-texto: #e6eaf0;
-    -c-texto-2: #9aa6b5;
-    -c-texto-3: #6b7686;
-    -c-acento: #2f80ed;
-    -c-selecao: #1f3550;
+    -c-fundo: #0b0b0b;
+    -c-lateral: #000000;
+    -c-painel: #151515;
+    -c-painel-borda: #2a2a2a;
+    -c-card: #181818;
+    -c-card-borda: #2e2e2e;
+    -c-texto: #f2f2f2;
+    -c-texto-2: #a6a6a6;
+    -c-texto-3: #6f6f6f;
+    -c-acento: #00fc00;          /* fundo de botões e destaques (texto preto por cima) */
+    -c-acento-texto: #3cff3c;    /* verde usado como cor de texto */
+    -c-sobre-acento: #000000;    /* texto em cima do verde */
+    -c-selecao: #10260f;
+    -c-selecionado: #ffffff;     /* borda do card escolhido */
     -c-ok: #22c55e;
-    -c-ok-fundo: #12291c;
+    -c-ok-fundo: #0f2416;
     -c-ok-borda: #1f6b3d;
     -c-erro: #ef4444;
-    -c-erro-fundo: #2e1517;
+    -c-erro-fundo: #2c1213;
     -c-erro-borda: #7f2a2e;
     -c-manual: #f59e0b;
-    -c-manual-fundo: #2d2312;
+    -c-manual-fundo: #2a200e;
     -c-manual-borda: #7a5a1c;
     -c-sim: #3b82f6;
     -c-chip-ok: #1a6b3a;
@@ -37,3 +41,4 @@
     -c-botao-ok: #16a34a;
     -c-botao-perigo: #dc2626;
 }
+.logo-wbm { -fx-image: url("logo-wbm-escuro.png"); }

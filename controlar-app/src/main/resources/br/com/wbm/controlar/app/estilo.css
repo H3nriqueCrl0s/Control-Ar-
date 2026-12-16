@@ -12,9 +12,8 @@
 
 /* ---------- Menu lateral ---------- */
 .lateral { -fx-background-color: -c-lateral; -fx-border-color: transparent -c-painel-borda transparent transparent; }
-.logo-nome { -fx-font-size: 24px; -fx-font-weight: bold; -fx-text-fill: -c-texto; }
+.logo-nome { -fx-font-size: 17px; -fx-font-weight: bold; -fx-text-fill: -c-texto; }
 .logo-sub { -fx-font-size: 10px; -fx-text-fill: -c-texto-2; -fx-letter-spacing: 2; }
-.logo-icone { -fx-font-size: 26px; -fx-text-fill: -c-acento; }
 .menu-item {
     -fx-background-color: transparent; -fx-text-fill: -c-texto; -fx-font-size: 14px;
     -fx-alignment: center-left; -fx-padding: 10 14 10 14; -fx-background-radius: 6; -fx-cursor: hand;
@@ -47,18 +46,21 @@
 .texto-alerta { -fx-text-fill: -c-manual; }
 .texto-desligado { -fx-text-fill: -c-texto-2; }
 
-.botao-ok, .botao-perigo, .botao-acento {
+.botao-ok, .botao-perigo {
     -fx-text-fill: white; -fx-font-weight: bold; -fx-font-size: 14px;
     -fx-background-radius: 6; -fx-padding: 9 20 9 20; -fx-cursor: hand;
 }
 .botao-ok { -fx-background-color: -c-botao-ok; }
 .botao-perigo { -fx-background-color: -c-botao-perigo; }
-.botao-acento { -fx-background-color: -c-acento; }
+.botao-acento {
+    -fx-background-color: -c-acento; -fx-text-fill: -c-sobre-acento; -fx-font-weight: bold; -fx-font-size: 14px;
+    -fx-background-radius: 6; -fx-padding: 9 20 9 20; -fx-cursor: hand;
+}
 .botao-ok:hover, .botao-perigo:hover, .botao-acento:hover { -fx-opacity: 0.88; }
 .botao-ok:disabled, .botao-perigo:disabled, .botao-acento:disabled { -fx-opacity: 0.4; }
 .botao-ciclo { -fx-font-weight: bold; -fx-padding: 9 16 9 16; }
 
-.info-ciclo { -fx-text-fill: white; -fx-font-weight: bold; -fx-background-color: -c-acento; -fx-background-radius: 8; -fx-padding: 8 12 8 12; }
+.info-ciclo { -fx-text-fill: -c-sobre-acento; -fx-font-weight: bold; -fx-background-color: -c-acento; -fx-background-radius: 8; -fx-padding: 8 12 8 12; }
 
 /* ---------- Cards das válvulas ---------- */
 .card {
@@ -104,25 +106,25 @@
 .card-aguardando { }
 .card-naocadastrada { -fx-opacity: 0.45; -fx-border-style: dashed; }
 .card-naocadastrada .card-erro-texto { -fx-text-fill: -c-texto-3; }
-.card-selecionado { -fx-border-color: -c-acento; -fx-border-width: 2.5; }
-.card-no-ciclo .card-titulo { -fx-text-fill: -c-acento; }
-.card-no-ciclo .card-serie { -fx-text-fill: -c-acento; -fx-font-weight: bold; }
+.card-selecionado { -fx-border-color: -c-selecionado; -fx-border-width: 2.5; }
+.card-no-ciclo .card-titulo { -fx-text-fill: -c-acento-texto; }
+.card-no-ciclo .card-serie { -fx-text-fill: -c-acento-texto; -fx-font-weight: bold; }
 .card-serie { -fx-font-size: 12px; -fx-padding: 2 4 2 4; -fx-alignment: center; }
 .serie-incompleta { -fx-border-color: -c-manual; -fx-border-radius: 3; }
 .card-sinal { -fx-font-weight: bold; -fx-font-size: 12px; }
 .card-comando { -fx-font-size: 11px; }
-.comando-ok { -fx-text-fill: -c-acento; -fx-font-weight: bold; }
+.comando-ok { -fx-text-fill: -c-acento-texto; -fx-font-weight: bold; }
 .comando-falha { -fx-text-fill: -c-erro; -fx-font-weight: bold; }
 .comando-enviando { -fx-text-fill: -c-texto-2; }
 
 /* ---------- Controle da válvula ---------- */
 .setpoint-grande { -fx-font-size: 22px; -fx-font-weight: bold; -fx-alignment: center; }
 .atalho { -fx-background-radius: 6; -fx-padding: 6 0 6 0; -fx-cursor: hand; }
-.atalho:selected { -fx-background-color: -c-acento; -fx-text-fill: white; -fx-font-weight: bold; }
+.atalho:selected { -fx-background-color: -c-acento; -fx-text-fill: -c-sobre-acento; -fx-font-weight: bold; }
 .dica-setpoint { -fx-text-fill: -c-texto-2; -fx-font-size: 11px; }
 
 /* ---------- Firmware ---------- */
-.passo-numero { -fx-background-color: -c-acento; -fx-text-fill: white; -fx-font-weight: bold; -fx-background-radius: 20; -fx-padding: 2 9 2 9; }
+.passo-numero { -fx-background-color: -c-acento; -fx-text-fill: -c-sobre-acento; -fx-font-weight: bold; -fx-background-radius: 20; -fx-padding: 2 9 2 9; }
 .progress-bar > .bar { -fx-background-color: -c-acento; -fx-background-radius: 4; -fx-background-insets: 0; }
 .progress-bar > .track { -fx-background-radius: 4; }
 

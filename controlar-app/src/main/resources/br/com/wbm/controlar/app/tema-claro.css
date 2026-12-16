@@ -1,27 +1,32 @@
-/* Tema claro: só cores. O layout fica em estilo.css. */
+/* Tema claro: só cores. O layout fica em estilo.css.
+ * Paleta da logo WBM Technology: verde-limão #00FC00, preto e branco.
+ * O verde-limão não tem contraste como texto sobre branco: em texto usa-se o verde escuro (-c-acento-texto). */
 .root {
-    -fx-base: #eef1f5;
-    -fx-background: #f4f6f9;
+    -fx-base: #f0f0f0;
+    -fx-background: #f5f5f5;
     -fx-control-inner-background: #ffffff;
-    -fx-control-inner-background-alt: #f7f9fb;
-    -fx-accent: #2563eb;
-    -fx-focus-color: #2563eb;
-    -fx-faint-focus-color: #2563eb22;
-    -fx-text-base-color: #1f2937;
-    -fx-text-background-color: #1f2937;
-    -fx-prompt-text-fill: #9ca3af;
+    -fx-control-inner-background-alt: #f7f7f7;
+    -fx-accent: #0a8a0a;
+    -fx-focus-color: #0a8a0a;
+    -fx-faint-focus-color: #0a8a0a22;
+    -fx-text-base-color: #111111;
+    -fx-text-background-color: #111111;
+    -fx-prompt-text-fill: #8f8f8f;
 
-    -c-fundo: #eef1f5;
+    -c-fundo: #f0f0f0;
     -c-lateral: #ffffff;
     -c-painel: #ffffff;
-    -c-painel-borda: #dde2e9;
+    -c-painel-borda: #dcdcdc;
     -c-card: #ffffff;
-    -c-card-borda: #d9dee6;
-    -c-texto: #1f2937;
-    -c-texto-2: #5b6573;
-    -c-texto-3: #8a94a3;
-    -c-acento: #2563eb;
-    -c-selecao: #e3edfd;
+    -c-card-borda: #d6d6d6;
+    -c-texto: #111111;
+    -c-texto-2: #555555;
+    -c-texto-3: #8a8a8a;
+    -c-acento: #00e000;          /* fundo de botões e destaques (texto preto por cima) */
+    -c-acento-texto: #0a7d0a;    /* verde usado como cor de texto: contraste 5,3:1 no branco */
+    -c-sobre-acento: #000000;
+    -c-selecao: #e6fbe3;
+    -c-selecionado: #111111;
     -c-ok: #16a34a;
     -c-ok-fundo: #e3f7ea;
     -c-ok-borda: #86d9a3;
@@ -37,3 +42,4 @@
     -c-botao-ok: #16a34a;
     -c-botao-perigo: #dc2626;
 }
+.logo-wbm { -fx-image: url("logo-wbm-claro.png"); }
