@@ -131,7 +131,11 @@ final class PainelAtualizacaoFirmware extends VBox {
         lerCiclos.setOnAction(e -> lerCiclos());
         lerCiclos.setTooltip(new javafx.scene.control.Tooltip(
                 "Entra na rede da válvula, lê o contador de ciclos e a versão e mostra no card. Não muda nada na válvula."));
-        sairSetup.setOnAction(e -> confirmarSairSetup(java.util.List.of(valvula.getValue())));
+        sairSetup.setOnAction(e -> {
+            if (valvula.getValue() != null) {
+                confirmarSairSetup(java.util.List.of(valvula.getValue()));
+            }
+        });
         sairSetup.setTooltip(new javafx.scene.control.Tooltip(
                 "Entra na rede da válvula e faz o mesmo que \"Sair\" → \"SIM, INICIAR VÁLVULA\" na página dela: "
                         + "a válvula volta ao modo operação e reinicia."));
@@ -500,7 +504,7 @@ final class PainelAtualizacaoFirmware extends VBox {
     }
 
     private void confirmarSairSetup(java.util.List<Integer> nos) {
-        if (ocupado || nos.isEmpty() || nos.contains(null)) {
+        if (ocupado || nos.isEmpty()) {
             return;
         }
         String lista = nos.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(", "));
