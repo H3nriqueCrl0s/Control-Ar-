@@ -113,6 +113,13 @@
 .serie-incompleta { -fx-border-color: -c-manual; -fx-border-radius: 3; }
 .card-sinal { -fx-font-weight: bold; -fx-font-size: 12px; }
 .card-comando { -fx-font-size: 11px; }
+/* Lembrete do operador: verde WBM com texto preto, para não confundir com as cores de status. */
+.chip-lembrete { -fx-background-color: -c-acento; -fx-text-fill: -c-sobre-acento; -fx-font-size: 10px; -fx-padding: 1 6 1 6; }
+.card-lembrete { -fx-font-size: 12px; -fx-padding: 3 6 3 6; }
+.card-lembrete.lembrete-ativo {
+    -fx-border-color: transparent transparent transparent -c-acento; -fx-border-width: 0 0 0 4;
+    -fx-font-weight: bold;
+}
 .comando-ok { -fx-text-fill: -c-acento-texto; -fx-font-weight: bold; }
 .comando-falha { -fx-text-fill: -c-erro; -fx-font-weight: bold; }
 .comando-enviando { -fx-text-fill: -c-texto-2; }
