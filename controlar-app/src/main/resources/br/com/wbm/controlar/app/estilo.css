@@ -31,6 +31,7 @@
     -fx-border-color: -c-painel-borda; -fx-border-radius: 10; -fx-padding: 14 16 14 16;
 }
 .painel-titulo { -fx-font-size: 16px; -fx-font-weight: bold; }
+.titulo-exibicao { -fx-font-size: 26px; -fx-font-weight: bold; -fx-text-fill: -c-texto; }
 .rotulo-campo { -fx-text-fill: -c-texto-2; -fx-font-size: 12px; }
 .info-nome { -fx-text-fill: -c-texto-2; -fx-font-size: 12px; }
 .info-valor { -fx-font-size: 12px; -fx-font-weight: bold; }

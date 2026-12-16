@@ -91,6 +91,18 @@ final class SessaoMestre {
     final Label infoSinalAuto = new Label("");
     /** Liga/desliga o sinal automático (o mesmo ajuste da página Configurações). */
     final javafx.scene.control.ToggleButton sinalAuto = new javafx.scene.control.ToggleButton();
+    /** Liga/desliga o modo exibição (o mesmo para os 3 mestres). */
+    final javafx.scene.control.ToggleButton exibicao = new javafx.scene.control.ToggleButton();
+    /** "Mestre 1 · ID 120 · próximo em 7 s", só no modo exibição. */
+    final Label tituloExibicao = new Label();
+    private final Label tituloValvulas = JanelaPrincipal.titulo("Válvulas");
+    private HBox topoMestre;
+    private HBox paineisBaixo;
+    private ScrollPane rolagemCards;
+    private final java.util.List<javafx.scene.Node> soForaDaExibicao = new ArrayList<>();
+    private final javafx.scene.Group grupoExibicao = new javafx.scene.Group();
+    private final javafx.scene.layout.StackPane centroExibicao = new javafx.scene.layout.StackPane(grupoExibicao);
+    private boolean emExibicao;
     /** Ciclos lidos de cada válvula pelo Wi-Fi, deste mestre (pelo ID). */
     private Map<Integer, InfoValvulaWifi> ciclosLidos = new HashMap<>();
     private int idDosCiclos = -1;
@@ -190,11 +202,18 @@ final class SessaoMestre {
         painelMestre.setMinWidth(290);
         painelMestre.setPrefWidth(300);
         HBox topo = new HBox(14, painelConexao, painelMestre);
+        topoMestre = topo;
 
         // --- Válvulas ---
         grade.setPadding(new Insets(2));
         grade.setRowValignment(javafx.geometry.VPos.TOP);
         ScrollPane rolagem = new ScrollPane(grade);
+        rolagemCards = rolagem;
+        rolagem.viewportBoundsProperty().addListener((o, a, n) -> {
+            if (emExibicao) {
+                javafx.application.Platform.runLater(this::ajustarExibicao);
+            }
+        });
         rolagem.setFitToWidth(true);
         rolagem.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         montarCards(quantidade.getValue());
@@ -226,7 +245,24 @@ final class SessaoMestre {
         Runnable textoAuto = () -> sinalAuto.setText(sinalAuto.isSelected() ? "⏱  Auto: ligado" : "⏱  Auto: desligado");
         sinalAuto.selectedProperty().addListener((o, a, n) -> textoAuto.run());
         textoAuto.run();
-        HBox topoValvulas = new HBox(10, JanelaPrincipal.titulo("Válvulas"), espacoV, legenda, infoSinalAuto, sinalAuto, atualizarSinal, botaoPaineis);
+        exibicao.getStyleClass().add("botao-tema");
+        exibicao.setMinWidth(Region.USE_PREF_SIZE);
+        exibicao.setTooltip(new javafx.scene.control.Tooltip(
+                "Modo exibição: tela cheia só com os cards, trocando de mestre a cada 10 s (só os conectados). Esc sai."));
+        Runnable textoExibicao = () -> exibicao.setText(exibicao.isSelected() ? "✕  Sair da exibição" : "📺  Exibição");
+        exibicao.selectedProperty().addListener((o, a, n) -> textoExibicao.run());
+        textoExibicao.run();
+        tituloExibicao.getStyleClass().add("titulo-exibicao");
+        tituloExibicao.managedProperty().bind(tituloExibicao.visibleProperty());
+        tituloExibicao.setVisible(false);
+        tituloValvulas.managedProperty().bind(tituloValvulas.visibleProperty());
+        for (javafx.scene.Node n : List.of(legenda, sinalAuto, atualizarSinal, botaoPaineis)) {
+            n.managedProperty().bind(n.visibleProperty());
+            soForaDaExibicao.add(n);
+        }
+        soForaDaExibicao.add(tituloValvulas);
+        centroExibicao.setAlignment(Pos.TOP_CENTER);
+        HBox topoValvulas = new HBox(10, tituloValvulas, tituloExibicao, espacoV, legenda, infoSinalAuto, exibicao, sinalAuto, atualizarSinal, botaoPaineis);
         topoValvulas.setAlignment(Pos.CENTER_LEFT);
         VBox painelValvulas = new VBox(10, topoValvulas, rolagem);
         painelValvulas.getStyleClass().add("painel");
@@ -238,6 +274,7 @@ final class SessaoMestre {
         controle.setMinWidth(320);
         HBox.setHgrow(log, Priority.ALWAYS);
         HBox baixo = new HBox(14, controle, log);
+        paineisBaixo = baixo;
         baixo.setMinHeight(Region.USE_PREF_SIZE);
         baixo.managedProperty().bind(baixo.visibleProperty());
         botaoPaineis.setOnAction(e -> {
@@ -253,6 +290,7 @@ final class SessaoMestre {
         infoCiclo.setVisible(false);
         infoCiclo.managedProperty().bind(infoCiclo.visibleProperty());
         infoCiclo.getStyleClass().add("info-ciclo");
+        topo.managedProperty().bind(topo.visibleProperty());
         pagina = new VBox(14, topo, infoCiclo, painelValvulas, baixo);
         pagina.setPadding(new Insets(16));
 
@@ -512,6 +550,68 @@ final class SessaoMestre {
                 aoTerminar.run();
             });
         });
+    }
+
+    // --- Modo exibição: só os cards, ampliados para caber na tela ---
+
+    void definirExibicao(boolean ligar) {
+        if (ligar == emExibicao) {
+            return;
+        }
+        emExibicao = ligar;
+        topoMestre.setVisible(!ligar);
+        soForaDaExibicao.forEach(n -> n.setVisible(!ligar));
+        tituloExibicao.setVisible(ligar);
+        paineisBaixo.setVisible(!ligar && !JanelaPrincipal.lerPreferencia(JanelaPrincipal.PREF_PAINEIS));
+        if (ligar) {
+            grupoExibicao.getChildren().setAll(grade);
+            rolagemCards.setContent(centroExibicao);
+            rolagemCards.setFitToHeight(true);
+            javafx.application.Platform.runLater(this::ajustarExibicao);
+        } else {
+            grupoExibicao.getChildren().clear();
+            grade.setScaleX(1);
+            grade.setScaleY(1);
+            grade.setPrefWrapLength(400);
+            rolagemCards.setContent(grade);
+            rolagemCards.setFitToHeight(false);
+        }
+    }
+
+    /** Escolhe colunas e zoom para todos os cards caberem na área visível, o maior possível. */
+    void ajustarExibicao() {
+        if (!emExibicao || cards.isEmpty()) {
+            return;
+        }
+        var vp = rolagemCards.getViewportBounds();
+        double larg = vp.getWidth() - 8;
+        double alt = vp.getHeight() - 8;
+        if (larg <= 0 || alt <= 0) {
+            return;
+        }
+        double w = cards.getFirst().prefWidth(-1);
+        double h = 0;
+        for (CardValvula c : cards) {
+            h = Math.max(h, c.prefHeight(w));
+        }
+        double gap = grade.getHgap();
+        int n = cards.size();
+        double melhor = 0;
+        int colunas = 1;
+        for (int col = 1; col <= n; col++) {
+            int lin = (n + col - 1) / col;
+            double tw = col * w + (col - 1) * gap + 4;
+            double th = lin * h + (lin - 1) * grade.getVgap() + 4;
+            double z = Math.min(larg / tw, alt / th);
+            if (z > melhor) {
+                melhor = z;
+                colunas = col;
+            }
+        }
+        double zoom = Math.min(melhor, 3.0);
+        grade.setPrefWrapLength(colunas * w + (colunas - 1) * gap + 1);
+        grade.setScaleX(zoom);
+        grade.setScaleY(zoom);
     }
 
     private void atualizarBotaoPaineis(boolean visiveis) {
