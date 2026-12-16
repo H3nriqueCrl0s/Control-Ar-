@@ -384,7 +384,7 @@ public final class JanelaPrincipal extends Application {
         itensMestre.get(i).setSelected(true);
         mostrarPagina(s.pagina);
         usarMestre(s);
-        s.ajustarExibicao();
+        s.mostrarPaginaExibicao(0);
     }
 
     private void passoExibicao() {
@@ -392,23 +392,36 @@ public final class JanelaPrincipal extends Application {
         if (segundosNoMestre >= SEGUNDOS_EXIBICAO) {
             segundosNoMestre = 0;
             List<SessaoMestre> fila = mestresExibicao();
-            if (!fila.isEmpty()) {
+            if (ativa.paginaExibicao + 1 < ativa.paginasExibicao) {
+                ativa.mostrarPaginaExibicao(ativa.paginaExibicao + 1); // mesmo mestre, próxima página de válvulas
+            } else if (!fila.isEmpty()) {
                 int i = fila.indexOf(ativa);
                 mostrarMestre(fila.get((i + 1) % fila.size()));
+            } else {
+                ativa.mostrarPaginaExibicao(0);
             }
+        } else {
+            ativa.ajustarExibicao();
         }
-        ativa.ajustarExibicao();
         atualizarTituloExibicao();
     }
 
     private void atualizarTituloExibicao() {
         List<SessaoMestre> fila = mestresExibicao();
         String t = ativa.rotulo();
+        if (ativa.paginasExibicao > 1) {
+            t += "  ·  válvulas " + (ativa.paginaExibicao + 1) + "/" + ativa.paginasExibicao;
+        }
+        int falta = SEGUNDOS_EXIBICAO - segundosNoMestre;
         if (!ativa.conectado()) {
-            t += fila.isEmpty() ? " · nenhum mestre conectado" : " · desconectado";
+            t += fila.isEmpty() ? "  ·  nenhum mestre conectado" : "  ·  desconectado";
+        } else if (ativa.paginaExibicao + 1 < ativa.paginasExibicao) {
+            t += "  ·  próxima página em " + falta + " s";
         } else if (fila.size() > 1) {
             SessaoMestre prox = fila.get((fila.indexOf(ativa) + 1) % fila.size());
-            t += "   ·   Mestre " + prox.numero + " em " + (SEGUNDOS_EXIBICAO - segundosNoMestre) + " s";
+            t += "  ·  Mestre " + prox.numero + " em " + falta + " s";
+        } else if (ativa.paginasExibicao > 1) {
+            t += "  ·  página 1 em " + falta + " s";
         }
         ativa.tituloExibicao.setText(t);
     }

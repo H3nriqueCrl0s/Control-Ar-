@@ -100,9 +100,16 @@ final class SessaoMestre {
     private HBox paineisBaixo;
     private ScrollPane rolagemCards;
     private final java.util.List<javafx.scene.Node> soForaDaExibicao = new ArrayList<>();
-    private final javafx.scene.Group grupoExibicao = new javafx.scene.Group();
-    private final javafx.scene.layout.StackPane centroExibicao = new javafx.scene.layout.StackPane(grupoExibicao);
+    /** Cards grandes da página atual do modo exibição. */
+    private final javafx.scene.layout.GridPane gradeExibicao = new javafx.scene.layout.GridPane();
+    private final javafx.scene.layout.StackPane centroExibicao = new javafx.scene.layout.StackPane(gradeExibicao);
     private boolean emExibicao;
+    /** Página do modo exibição (um mestre com muitas válvulas pode ter mais de uma) e quantas há. */
+    int paginaExibicao;
+    int paginasExibicao = 1;
+    static final double GAP_EXIBICAO = 22;
+    /** Menor card grande que ainda dá para ler de longe; abaixo disso, divide em páginas. */
+    static final double TILE_MIN_L = 270, TILE_MIN_A = 250;
     /** Ciclos lidos de cada válvula pelo Wi-Fi, deste mestre (pelo ID). */
     private Map<Integer, InfoValvulaWifi> ciclosLidos = new HashMap<>();
     private int idDosCiclos = -1;
@@ -261,7 +268,7 @@ final class SessaoMestre {
             soForaDaExibicao.add(n);
         }
         soForaDaExibicao.add(tituloValvulas);
-        centroExibicao.setAlignment(Pos.TOP_CENTER);
+        centroExibicao.setAlignment(Pos.CENTER);
         HBox topoValvulas = new HBox(10, tituloValvulas, tituloExibicao, espacoV, legenda, infoSinalAuto, exibicao, sinalAuto, atualizarSinal, botaoPaineis);
         topoValvulas.setAlignment(Pos.CENTER_LEFT);
         VBox painelValvulas = new VBox(10, topoValvulas, rolagem);
@@ -564,54 +571,79 @@ final class SessaoMestre {
         tituloExibicao.setVisible(ligar);
         paineisBaixo.setVisible(!ligar && !JanelaPrincipal.lerPreferencia(JanelaPrincipal.PREF_PAINEIS));
         if (ligar) {
-            grupoExibicao.getChildren().setAll(grade);
+            paginaExibicao = 0;
             rolagemCards.setContent(centroExibicao);
             rolagemCards.setFitToHeight(true);
+            rolagemCards.setVbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
             javafx.application.Platform.runLater(this::ajustarExibicao);
         } else {
-            grupoExibicao.getChildren().clear();
-            grade.setScaleX(1);
-            grade.setScaleY(1);
-            grade.setPrefWrapLength(400);
+            gradeExibicao.getChildren().clear();
             rolagemCards.setContent(grade);
             rolagemCards.setFitToHeight(false);
+            rolagemCards.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
         }
     }
 
-    /** Escolhe colunas e zoom para todos os cards caberem na área visível, o maior possível. */
+    /** Vai para uma página do modo exibição (0 = primeira). */
+    void mostrarPaginaExibicao(int p) {
+        paginaExibicao = p;
+        ajustarExibicao();
+    }
+
+    /**
+     * Monta a página atual com cards grandes: o maior tamanho que cabe, sem ficar menor que
+     * {@link #TILE_MIN_L} x {@link #TILE_MIN_A}; se não couberem todos, divide em páginas iguais.
+     */
     void ajustarExibicao() {
         if (!emExibicao || cards.isEmpty()) {
             return;
         }
         var vp = rolagemCards.getViewportBounds();
-        double larg = vp.getWidth() - 8;
-        double alt = vp.getHeight() - 8;
+        double larg = vp.getWidth() - 4;
+        double alt = vp.getHeight() - 4;
         if (larg <= 0 || alt <= 0) {
             return;
         }
-        double w = cards.getFirst().prefWidth(-1);
-        double h = 0;
-        for (CardValvula c : cards) {
-            h = Math.max(h, c.prefHeight(w));
-        }
-        double gap = grade.getHgap();
+        double gap = GAP_EXIBICAO;
         int n = cards.size();
-        double melhor = 0;
-        int colunas = 1;
-        for (int col = 1; col <= n; col++) {
-            int lin = (n + col - 1) / col;
-            double tw = col * w + (col - 1) * gap + 4;
-            double th = lin * h + (lin - 1) * grade.getVgap() + 4;
-            double z = Math.min(larg / tw, alt / th);
+        int maxCol = Math.max(1, (int) ((larg + gap) / (TILE_MIN_L + gap)));
+        int maxLin = Math.max(1, (int) ((alt + gap) / (TILE_MIN_A + gap)));
+        paginasExibicao = (n + maxCol * maxLin - 1) / (maxCol * maxLin);
+        int porPagina = (n + paginasExibicao - 1) / paginasExibicao;
+        int colunas = maxCol;
+        double melhor = -1;
+        for (int col = 1; col <= Math.min(maxCol, porPagina); col++) {
+            int lin = (porPagina + col - 1) / col;
+            if (lin > maxLin) {
+                continue;
+            }
+            double w = (larg - (col - 1) * gap) / col;
+            double h = (alt - (lin - 1) * gap) / lin;
+            double z = Math.min(w / TILE_MIN_L, h / TILE_MIN_A);
             if (z > melhor) {
                 melhor = z;
                 colunas = col;
             }
         }
-        double zoom = Math.min(melhor, 3.0);
-        grade.setPrefWrapLength(colunas * w + (colunas - 1) * gap + 1);
-        grade.setScaleX(zoom);
-        grade.setScaleY(zoom);
+        int linhas = (porPagina + colunas - 1) / colunas;
+        double w = Math.min((larg - (colunas - 1) * gap) / colunas, 620);
+        double h = Math.min((alt - (linhas - 1) * gap) / linhas, 520);
+        // O card grande tem uns 14,5 em de largura e 12,5 em de altura de conteúdo (mais as margens).
+        double fonte = Math.max(13, Math.min(34, Math.min((w - 36) / 14.5, (h - 28) / 12.5)));
+        if (paginaExibicao >= paginasExibicao) {
+            paginaExibicao = 0;
+        }
+        int ini = paginaExibicao * porPagina;
+        int fim = Math.min(n, ini + porPagina);
+        gradeExibicao.setHgap(gap);
+        gradeExibicao.setVgap(gap);
+        gradeExibicao.setAlignment(Pos.CENTER);
+        gradeExibicao.getChildren().clear();
+        for (int i = ini; i < fim; i++) {
+            CardValvula c = cards.get(i);
+            c.ajustarTile(w, h, fonte);
+            gradeExibicao.add(c.tileExibicao(), (i - ini) % colunas, (i - ini) / colunas);
+        }
     }
 
     private void atualizarBotaoPaineis(boolean visiveis) {

@@ -158,3 +158,14 @@
 .dialog-pane { -fx-background-color: -c-painel; }
 .dialog-pane > .header-panel { -fx-background-color: -c-lateral; }
 .dialog-pane > .header-panel .label { -fx-text-fill: -c-texto; }
+
+/* Modo exibição: cards grandes (o tamanho da letra vem do código; aqui tudo em em) */
+.tile { -fx-border-width: 2.5; -fx-background-radius: 14; -fx-border-radius: 14; }
+.tile-titulo { -fx-font-size: 1.55em; -fx-font-weight: bold; }
+.tile-status { -fx-font-size: 1.1em; -fx-font-weight: bold; }
+.tile-ponto { -fx-font-size: 1.1em; }
+.tile-rotulo { -fx-font-size: 0.9em; -fx-text-fill: -c-texto-2; }
+.tile-valor { -fx-font-size: 3.0em; -fx-font-weight: bold; }
+.tile-secundario { -fx-font-size: 1.15em; -fx-text-fill: -c-texto-2; -fx-font-weight: bold; }
+.tile-erro { -fx-font-size: 1.2em; }
+.tile-obs { -fx-font-size: 1.1em; -fx-font-weight: bold; -fx-text-fill: -c-manual; }
