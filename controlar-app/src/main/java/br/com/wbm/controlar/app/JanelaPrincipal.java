@@ -160,16 +160,23 @@ public final class JanelaPrincipal extends Application {
         paginas.getChildren().setAll(todas);
 
         // --- Menu lateral ---
-        Label icone = new Label("◎");
-        icone.getStyleClass().add("logo-icone");
+        // Logo WBM Technology: a imagem vem do tema (-fx-image em tema-claro.css / tema-escuro.css).
+        javafx.scene.image.ImageView icone = new javafx.scene.image.ImageView();
+        icone.getStyleClass().add("logo-wbm");
+        icone.setFitWidth(150);
+        icone.setPreserveRatio(true);
+        icone.setSmooth(true);
         Label nome = new Label("ControlAR");
         nome.getStyleClass().add("logo-nome");
         Label sub = new Label("MONITOR");
         sub.getStyleClass().add("logo-sub");
         nome.setMinWidth(Region.USE_PREF_SIZE);
-        HBox logo = new HBox(8, icone, new VBox(-2, nome, sub));
+        HBox nomeApp = new HBox(6, nome, sub);
+        nomeApp.setAlignment(Pos.BASELINE_LEFT);
+        nomeApp.setPadding(new Insets(0, 4, 14, 6));
+        HBox logo = new HBox(8, icone);
         logo.setAlignment(Pos.CENTER_LEFT);
-        logo.setPadding(new Insets(4, 4, 18, 4));
+        logo.setPadding(new Insets(0, 4, 10, 4));
         for (SessaoMestre s : sessoes) {
             ToggleButton item = itemMenu("M" + s.numero, s.rotulo(), s.pagina);
             Label ponto = new Label("●");
@@ -211,6 +218,7 @@ public final class JanelaPrincipal extends Application {
         separador.setPadding(new Insets(0, 4, 2, 6));
         VBox lateral = new VBox(6);
         lateral.getChildren().add(logo);
+        lateral.getChildren().add(nomeApp);
         lateral.getChildren().add(separador);
         lateral.getChildren().addAll(itensMestre);
         Region respiro = new Region();
@@ -227,12 +235,10 @@ public final class JanelaPrincipal extends Application {
             lateral.setMinWidth(r ? 64 : 240);
             lateral.setMaxWidth(r ? 64 : 240);
             lateral.setPadding(r ? new Insets(18, 8, 14, 8) : new Insets(18, 12, 14, 12));
-            for (javafx.scene.Node n : List.of(icone, nome, sub, espacoLogo, versao, separador)) {
+            for (javafx.scene.Node n : List.of(icone, nomeApp, espacoLogo, versao, separador)) {
                 n.setVisible(!r);
                 n.setManaged(!r);
             }
-            ((javafx.scene.Node) logo.getChildren().get(1)).setVisible(!r);
-            ((javafx.scene.Node) logo.getChildren().get(1)).setManaged(!r);
             for (ToggleButton b : itens) {
                 aplicarTextoItem(b);
             }
@@ -280,6 +286,12 @@ public final class JanelaPrincipal extends Application {
         cena = new Scene(raiz, Math.min(1480, tela.getWidth()), Math.min(940, tela.getHeight()));
         Tema.aplicar(cena);
         palco.setTitle("ControlAR Monitor " + Versao.atual());
+        for (int lado : new int[] {32, 64, 256}) {
+            var url = JanelaPrincipal.class.getResource("icone-" + lado + ".png");
+            if (url != null) {
+                palco.getIcons().add(new javafx.scene.image.Image(url.toExternalForm()));
+            }
+        }
         palco.setScene(cena);
         palco.setMinWidth(Math.min(900, tela.getWidth()));
         palco.setMinHeight(Math.min(600, tela.getHeight()));
