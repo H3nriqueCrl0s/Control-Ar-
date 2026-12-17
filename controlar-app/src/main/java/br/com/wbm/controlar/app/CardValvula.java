@@ -194,6 +194,98 @@ final class CardValvula extends VBox {
         }
     }
 
+    // --- Card grande do modo exibição: só o principal, com letras grandes ---
+
+    private VBox tile;
+
+    /** Card do modo exibição, ligado a este card (mesmos valores e mesma cor). Tamanho da letra vem de {@link #ajustarTile}. */
+    VBox tileExibicao() {
+        if (tile != null) {
+            return tile;
+        }
+        Label t = new Label(String.format("Válvula %02d", no));
+        t.getStyleClass().add("tile-titulo");
+        t.setMinWidth(Region.USE_PREF_SIZE);
+        Label p = new Label("●");
+        espelhar(ponto, p, "tile-ponto");
+        Label st = new Label();
+        st.textProperty().bind(status.textProperty());
+        espelhar(status, st, "tile-status");
+        p.setMinWidth(Region.USE_PREF_SIZE);
+        st.setMinWidth(0); // em card estreito o status encolhe ("Não cadas…"), o nome da válvula não
+        Region esp = new Region();
+        HBox.setHgrow(esp, Priority.ALWAYS);
+        HBox topo = new HBox(8, t, esp, p, st);
+        topo.setAlignment(Pos.CENTER_LEFT);
+
+        VBox valores = valorTile("Posição", posicao);
+        Label sec = new Label();
+        sec.textProperty().bind(javafx.beans.binding.Bindings.concat(
+                "Setpoint ", setpoint.textProperty(), "   ·   ", temperatura.textProperty()));
+        sec.getStyleClass().add("tile-secundario");
+
+        Label er = new Label();
+        er.textProperty().bind(javafx.beans.binding.Bindings.createStringBinding(
+                () -> "Nenhum".equals(erros.getText()) ? "Sem erro" : erros.getText(), erros.textProperty()));
+        er.getStyleClass().addAll("card-erro-texto", "tile-erro");
+        er.setWrapText(true);
+        er.setMinHeight(Region.USE_PREF_SIZE);
+
+        Label ob = new Label();
+        ob.textProperty().bind(javafx.beans.binding.Bindings.concat("OBS: ", lembrete.textProperty()));
+        ob.getStyleClass().add("tile-obs");
+        ob.setWrapText(true);
+        ob.setMinHeight(Region.USE_PREF_SIZE);
+        ob.visibleProperty().bind(javafx.beans.binding.Bindings.createBooleanBinding(
+                () -> !lembrete.getText().isBlank(), lembrete.textProperty()));
+        ob.managedProperty().bind(ob.visibleProperty());
+
+        Region fim = new Region();
+        VBox.setVgrow(fim, Priority.ALWAYS);
+        tile = new VBox(10, topo, valores, sec, er, ob, fim);
+        tile.setPadding(new Insets(14, 18, 14, 18));
+        Runnable cor = () -> {
+            java.util.List<String> c = new java.util.ArrayList<>(getStyleClass());
+            c.remove("card-selecionado");
+            c.add("tile");
+            tile.getStyleClass().setAll(c);
+        };
+        getStyleClass().addListener((javafx.collections.ListChangeListener<String>) ch -> cor.run());
+        cor.run();
+        return tile;
+    }
+
+    /** Tamanho do card grande e da letra (em px; o resto do card usa em). */
+    void ajustarTile(double largura, double altura, double fonte) {
+        VBox v = tileExibicao();
+        v.setMinSize(largura, altura);
+        v.setPrefSize(largura, altura);
+        v.setMaxSize(largura, altura);
+        v.setStyle("-fx-font-size: " + Math.round(fonte) + "px;");
+        v.setSpacing(Math.round(fonte * 0.45));
+    }
+
+    private static VBox valorTile(String rotulo, Label origem) {
+        Label r = new Label(rotulo);
+        r.getStyleClass().add("tile-rotulo");
+        Label v = new Label();
+        v.textProperty().bind(origem.textProperty());
+        v.getStyleClass().add("tile-valor");
+        v.setMinWidth(Region.USE_PREF_SIZE);
+        return new VBox(0, r, v);
+    }
+
+    /** Copia as classes de cor (texto-ok, ponto-erro...) de um rótulo do card para o rótulo do card grande. */
+    private static void espelhar(Label de, Label para, String extra) {
+        Runnable r = () -> {
+            java.util.List<String> c = new java.util.ArrayList<>(de.getStyleClass());
+            c.add(extra);
+            para.getStyleClass().setAll(c);
+        };
+        de.getStyleClass().addListener((javafx.collections.ListChangeListener<String>) ch -> r.run());
+        r.run();
+    }
+
     /** Trava o nº de série durante o ciclo: ele já está no relatório. */
     void definirSerieEditavel(boolean editavel) {
         serie.setEditable(editavel);

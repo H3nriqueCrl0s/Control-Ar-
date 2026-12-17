@@ -75,9 +75,22 @@ public final class JanelaPrincipal extends Application {
     private boolean sinalAutoRodando;
     /** Mestre cujo Wi-Fi o sinal automático está lendo agora (o PC só fica numa rede por vez). */
     private SessaoMestre sinalAutoLendo;
+    /** Modo exibição (painel de TV): só os cards, trocando de mestre conectado a cada {@link #SEGUNDOS_EXIBICAO} s. */
+    final javafx.beans.property.BooleanProperty modoExibicao = new javafx.beans.property.SimpleBooleanProperty();
+    static final int SEGUNDOS_EXIBICAO = 10;
+    private static final java.time.format.DateTimeFormatter DATA_HORA_EXIBICAO =
+            java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy  HH:mm:ss");
+    private int segundosNoMestre;
+    private boolean cheiaAntesDaExibicao;
+    private Stage palco;
+    private javafx.scene.Node menuLateral;
+    private javafx.scene.Node barraEstado;
+    private final javafx.animation.Timeline relogioExibicao = new javafx.animation.Timeline(
+            new javafx.animation.KeyFrame(javafx.util.Duration.seconds(1), e -> passoExibicao()));
 
     @Override
     public void start(Stage palco) {
+        this.palco = palco;
         try {
             mapa = MapaRegistradores.localizar();
         } catch (IOException | IllegalArgumentException e) {
@@ -281,6 +294,15 @@ public final class JanelaPrincipal extends Application {
         relogioSinal.play();
 
         BorderPane raiz = new BorderPane(paginas, null, null, rodape, lateral);
+        menuLateral = lateral;
+        barraEstado = rodape;
+        lateral.managedProperty().bind(lateral.visibleProperty());
+        rodape.managedProperty().bind(rodape.visibleProperty());
+        for (SessaoMestre s : sessoes) {
+            s.exibicao.selectedProperty().bindBidirectional(modoExibicao);
+        }
+        relogioExibicao.setCycleCount(javafx.animation.Animation.INDEFINITE);
+        modoExibicao.addListener((o, a, n) -> aplicarExibicao(n));
         // Tamanho cabe na tela do PC (notebook 1366x768 inclusive) e a janela abre maximizada.
         javafx.geometry.Rectangle2D tela = javafx.stage.Screen.getPrimary().getVisualBounds();
         cena = new Scene(raiz, Math.min(1480, tela.getWidth()), Math.min(940, tela.getHeight()));
@@ -299,9 +321,21 @@ public final class JanelaPrincipal extends Application {
         // F11 liga/desliga a tela cheia (Esc também sai).
         palco.setFullScreenExitHint("Tela cheia: F11 ou Esc para sair");
         cena.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, e -> {
-            if (e.getCode() == javafx.scene.input.KeyCode.F11) {
+            if (e.getCode() == javafx.scene.input.KeyCode.ESCAPE && modoExibicao.get()) {
+                modoExibicao.set(false);
+                e.consume();
+            } else if (modoExibicao.get() && (e.getCode() == javafx.scene.input.KeyCode.LEFT
+                    || e.getCode() == javafx.scene.input.KeyCode.RIGHT)) {
+                paginaExibicao(e.getCode() == javafx.scene.input.KeyCode.RIGHT ? +1 : -1);
+                e.consume();
+            } else if (e.getCode() == javafx.scene.input.KeyCode.F11) {
                 palco.setFullScreen(!palco.isFullScreen());
                 e.consume();
+            }
+        });
+        palco.fullScreenProperty().addListener((o, a, cheia) -> {
+            if (!cheia && modoExibicao.get()) {
+                modoExibicao.set(false); // Esc do JavaFX saiu da tela cheia: sai da exibição também
             }
         });
         palco.show();
@@ -311,6 +345,111 @@ public final class JanelaPrincipal extends Application {
         if (Boolean.getBoolean("controlar.autoconectar")) {
             Platform.runLater(this::alternarConexao); // demonstração: conecta ao abrir
         }
+        if (Boolean.getBoolean("controlar.exibicao")) {
+            Platform.runLater(() -> modoExibicao.set(true)); // -Dcontrolar.exibicao=true abre direto no modo exibição
+        }
+    }
+
+    // --- Modo exibição ---
+
+    private void aplicarExibicao(boolean ligar) {
+        menuLateral.setVisible(!ligar);
+        barraEstado.setVisible(!ligar);
+        sessoes.forEach(s -> s.definirExibicao(ligar));
+        if (ligar) {
+            cheiaAntesDaExibicao = palco.isFullScreen();
+            palco.setFullScreenExitHint("Modo exibição: Esc para sair");
+            palco.setFullScreen(true);
+            List<SessaoMestre> fila = mestresExibicao();
+            if (!fila.isEmpty() && !fila.contains(ativa)) {
+                mostrarMestre(fila.getFirst());
+            } else {
+                mostrarMestre(ativa);
+            }
+            segundosNoMestre = 0;
+            atualizarTituloExibicao();
+            relogioExibicao.play();
+            ativa.log.registrar(null, "Modo exibição ligado", "troca a cada " + SEGUNDOS_EXIBICAO + " s", LogEventos.Tipo.INFO);
+        } else {
+            relogioExibicao.stop();
+            palco.setFullScreenExitHint("Tela cheia: F11 ou Esc para sair");
+            if (!cheiaAntesDaExibicao && palco.isFullScreen()) {
+                palco.setFullScreen(false);
+            }
+            ativa.log.registrar(null, "Modo exibição desligado", null, LogEventos.Tipo.INFO);
+        }
+    }
+
+    /** Mestres que entram no revezamento: só os conectados, na ordem 1, 2, 3. */
+    private List<SessaoMestre> mestresExibicao() {
+        return sessoes.stream().filter(SessaoMestre::conectado).toList();
+    }
+
+    private void mostrarMestre(SessaoMestre s) {
+        int i = sessoes.indexOf(s);
+        itensMestre.get(i).setSelected(true);
+        mostrarPagina(s.pagina);
+        usarMestre(s);
+        s.mostrarPaginaExibicao(0);
+    }
+
+    private void passoExibicao() {
+        segundosNoMestre++;
+        if (segundosNoMestre >= SEGUNDOS_EXIBICAO) {
+            paginaExibicao(+1);
+            return;
+        }
+        ativa.ajustarExibicao();
+        atualizarTituloExibicao();
+    }
+
+    /**
+     * Avança (+1) ou volta (-1) uma página do modo exibição: páginas do mesmo mestre e depois o próximo
+     * (ou anterior) mestre conectado. Usado pelo relógio de 10 s e pelas setas; sempre zera a contagem.
+     */
+    void paginaExibicao(int direcao) {
+        if (!modoExibicao.get()) {
+            return;
+        }
+        segundosNoMestre = 0;
+        List<SessaoMestre> fila = mestresExibicao();
+        int p = ativa.paginaExibicao + direcao;
+        if (p >= 0 && p < ativa.paginasExibicao) {
+            ativa.mostrarPaginaExibicao(p); // mesmo mestre, outra página de válvulas
+        } else if (fila.isEmpty()) {
+            ativa.mostrarPaginaExibicao(direcao > 0 ? 0 : Math.max(0, ativa.paginasExibicao - 1));
+        } else {
+            int i = fila.indexOf(ativa);
+            int n = fila.size();
+            int j = i < 0 ? (direcao > 0 ? 0 : n - 1) : Math.floorMod(i + direcao, n);
+            SessaoMestre s = fila.get(j);
+            mostrarMestre(s);
+            if (direcao < 0) {
+                s.mostrarPaginaExibicao(Math.max(0, s.paginasExibicao - 1)); // voltando: última página do mestre
+            }
+        }
+        atualizarTituloExibicao();
+    }
+
+    private void atualizarTituloExibicao() {
+        List<SessaoMestre> fila = mestresExibicao();
+        String t = ativa.rotulo();
+        if (ativa.paginasExibicao > 1) {
+            t += "  ·  válvulas " + (ativa.paginaExibicao + 1) + "/" + ativa.paginasExibicao;
+        }
+        int falta = SEGUNDOS_EXIBICAO - segundosNoMestre;
+        if (!ativa.conectado()) {
+            t += fila.isEmpty() ? "  ·  nenhum mestre conectado" : "  ·  desconectado";
+        } else if (ativa.paginaExibicao + 1 < ativa.paginasExibicao) {
+            t += "  ·  próxima página em " + falta + " s";
+        } else if (fila.size() > 1) {
+            SessaoMestre prox = fila.get((fila.indexOf(ativa) + 1) % fila.size());
+            t += "  ·  Mestre " + prox.numero + " em " + falta + " s";
+        } else if (ativa.paginasExibicao > 1) {
+            t += "  ·  página 1 em " + falta + " s";
+        }
+        ativa.tituloExibicao.setText(t);
+        ativa.relogioExibicao.setText(java.time.LocalDateTime.now().format(DATA_HORA_EXIBICAO));
     }
 
     private ToggleButton itemMenu(String icone, String texto, javafx.scene.Node pagina) {

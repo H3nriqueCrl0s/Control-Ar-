@@ -31,6 +31,7 @@
     -fx-border-color: -c-painel-borda; -fx-border-radius: 10; -fx-padding: 14 16 14 16;
 }
 .painel-titulo { -fx-font-size: 16px; -fx-font-weight: bold; }
+.titulo-exibicao { -fx-font-size: 26px; -fx-font-weight: bold; -fx-text-fill: -c-texto; }
 .rotulo-campo { -fx-text-fill: -c-texto-2; -fx-font-size: 12px; }
 .info-nome { -fx-text-fill: -c-texto-2; -fx-font-size: 12px; }
 .info-valor { -fx-font-size: 12px; -fx-font-weight: bold; }
@@ -157,3 +158,16 @@
 .dialog-pane { -fx-background-color: -c-painel; }
 .dialog-pane > .header-panel { -fx-background-color: -c-lateral; }
 .dialog-pane > .header-panel .label { -fx-text-fill: -c-texto; }
+
+/* Modo exibição: cards grandes (o tamanho da letra vem do código; aqui tudo em em) */
+.tile { -fx-border-width: 2.5; -fx-background-radius: 14; -fx-border-radius: 14; }
+.tile-titulo { -fx-font-size: 1.55em; -fx-font-weight: bold; }
+.tile-status { -fx-font-size: 1.1em; -fx-font-weight: bold; }
+.tile-ponto { -fx-font-size: 1.1em; }
+.tile-rotulo { -fx-font-size: 0.9em; -fx-text-fill: -c-texto-2; }
+.tile-valor { -fx-font-size: 3.0em; -fx-font-weight: bold; }
+.tile-secundario { -fx-font-size: 1.15em; -fx-text-fill: -c-texto-2; -fx-font-weight: bold; }
+.tile-erro { -fx-font-size: 1.2em; }
+.tile-obs { -fx-font-size: 1.1em; -fx-font-weight: bold; -fx-text-fill: -c-manual; }
+.relogio-exibicao { -fx-font-size: 22px; -fx-font-weight: bold; -fx-text-fill: -c-texto-2; -fx-padding: 0 8 0 8; }
+.seta-exibicao { -fx-font-size: 18px; -fx-padding: 4 16 4 16; }
