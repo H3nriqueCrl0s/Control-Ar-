@@ -78,6 +78,8 @@ public final class JanelaPrincipal extends Application {
     /** Modo exibição (painel de TV): só os cards, trocando de mestre conectado a cada {@link #SEGUNDOS_EXIBICAO} s. */
     final javafx.beans.property.BooleanProperty modoExibicao = new javafx.beans.property.SimpleBooleanProperty();
     static final int SEGUNDOS_EXIBICAO = 10;
+    private static final java.time.format.DateTimeFormatter DATA_HORA_EXIBICAO =
+            java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy  HH:mm:ss");
     private int segundosNoMestre;
     private boolean cheiaAntesDaExibicao;
     private Stage palco;
@@ -322,6 +324,10 @@ public final class JanelaPrincipal extends Application {
             if (e.getCode() == javafx.scene.input.KeyCode.ESCAPE && modoExibicao.get()) {
                 modoExibicao.set(false);
                 e.consume();
+            } else if (modoExibicao.get() && (e.getCode() == javafx.scene.input.KeyCode.LEFT
+                    || e.getCode() == javafx.scene.input.KeyCode.RIGHT)) {
+                paginaExibicao(e.getCode() == javafx.scene.input.KeyCode.RIGHT ? +1 : -1);
+                e.consume();
             } else if (e.getCode() == javafx.scene.input.KeyCode.F11) {
                 palco.setFullScreen(!palco.isFullScreen());
                 e.consume();
@@ -390,18 +396,37 @@ public final class JanelaPrincipal extends Application {
     private void passoExibicao() {
         segundosNoMestre++;
         if (segundosNoMestre >= SEGUNDOS_EXIBICAO) {
-            segundosNoMestre = 0;
-            List<SessaoMestre> fila = mestresExibicao();
-            if (ativa.paginaExibicao + 1 < ativa.paginasExibicao) {
-                ativa.mostrarPaginaExibicao(ativa.paginaExibicao + 1); // mesmo mestre, próxima página de válvulas
-            } else if (!fila.isEmpty()) {
-                int i = fila.indexOf(ativa);
-                mostrarMestre(fila.get((i + 1) % fila.size()));
-            } else {
-                ativa.mostrarPaginaExibicao(0);
-            }
+            paginaExibicao(+1);
+            return;
+        }
+        ativa.ajustarExibicao();
+        atualizarTituloExibicao();
+    }
+
+    /**
+     * Avança (+1) ou volta (-1) uma página do modo exibição: páginas do mesmo mestre e depois o próximo
+     * (ou anterior) mestre conectado. Usado pelo relógio de 10 s e pelas setas; sempre zera a contagem.
+     */
+    void paginaExibicao(int direcao) {
+        if (!modoExibicao.get()) {
+            return;
+        }
+        segundosNoMestre = 0;
+        List<SessaoMestre> fila = mestresExibicao();
+        int p = ativa.paginaExibicao + direcao;
+        if (p >= 0 && p < ativa.paginasExibicao) {
+            ativa.mostrarPaginaExibicao(p); // mesmo mestre, outra página de válvulas
+        } else if (fila.isEmpty()) {
+            ativa.mostrarPaginaExibicao(direcao > 0 ? 0 : Math.max(0, ativa.paginasExibicao - 1));
         } else {
-            ativa.ajustarExibicao();
+            int i = fila.indexOf(ativa);
+            int n = fila.size();
+            int j = i < 0 ? (direcao > 0 ? 0 : n - 1) : Math.floorMod(i + direcao, n);
+            SessaoMestre s = fila.get(j);
+            mostrarMestre(s);
+            if (direcao < 0) {
+                s.mostrarPaginaExibicao(Math.max(0, s.paginasExibicao - 1)); // voltando: última página do mestre
+            }
         }
         atualizarTituloExibicao();
     }
@@ -424,6 +449,7 @@ public final class JanelaPrincipal extends Application {
             t += "  ·  página 1 em " + falta + " s";
         }
         ativa.tituloExibicao.setText(t);
+        ativa.relogioExibicao.setText(java.time.LocalDateTime.now().format(DATA_HORA_EXIBICAO));
     }
 
     private ToggleButton itemMenu(String icone, String texto, javafx.scene.Node pagina) {

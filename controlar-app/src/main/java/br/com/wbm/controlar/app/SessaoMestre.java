@@ -95,6 +95,11 @@ final class SessaoMestre {
     final javafx.scene.control.ToggleButton exibicao = new javafx.scene.control.ToggleButton();
     /** "Mestre 1 · ID 120 · próximo em 7 s", só no modo exibição. */
     final Label tituloExibicao = new Label();
+    /** Data e hora no topo do modo exibição. */
+    final Label relogioExibicao = new Label();
+    /** Setas do modo exibição: página anterior / próxima (zeram os 10 s). */
+    final Button voltarExibicao = new Button("◀");
+    final Button avancarExibicao = new Button("▶");
     private final Label tituloValvulas = JanelaPrincipal.titulo("Válvulas");
     private HBox topoMestre;
     private HBox paineisBaixo;
@@ -268,8 +273,23 @@ final class SessaoMestre {
             soForaDaExibicao.add(n);
         }
         soForaDaExibicao.add(tituloValvulas);
+        relogioExibicao.getStyleClass().add("relogio-exibicao");
+        relogioExibicao.setMinWidth(Region.USE_PREF_SIZE);
+        voltarExibicao.getStyleClass().addAll("botao-tema", "seta-exibicao");
+        avancarExibicao.getStyleClass().addAll("botao-tema", "seta-exibicao");
+        voltarExibicao.setTooltip(new javafx.scene.control.Tooltip("Página anterior (seta ←)"));
+        avancarExibicao.setTooltip(new javafx.scene.control.Tooltip("Próxima página (seta →)"));
+        voltarExibicao.setFocusTraversable(false);
+        avancarExibicao.setFocusTraversable(false);
+        voltarExibicao.setOnAction(e -> j.paginaExibicao(-1));
+        avancarExibicao.setOnAction(e -> j.paginaExibicao(+1));
+        for (javafx.scene.Node n : List.of(relogioExibicao, voltarExibicao, avancarExibicao)) {
+            n.managedProperty().bind(n.visibleProperty());
+            n.setVisible(false);
+        }
         centroExibicao.setAlignment(Pos.CENTER);
-        HBox topoValvulas = new HBox(10, tituloValvulas, tituloExibicao, espacoV, legenda, infoSinalAuto, exibicao, sinalAuto, atualizarSinal, botaoPaineis);
+        HBox topoValvulas = new HBox(10, tituloValvulas, tituloExibicao, espacoV, legenda, infoSinalAuto,
+                voltarExibicao, avancarExibicao, relogioExibicao, exibicao, sinalAuto, atualizarSinal, botaoPaineis);
         topoValvulas.setAlignment(Pos.CENTER_LEFT);
         VBox painelValvulas = new VBox(10, topoValvulas, rolagem);
         painelValvulas.getStyleClass().add("painel");
@@ -569,6 +589,9 @@ final class SessaoMestre {
         topoMestre.setVisible(!ligar);
         soForaDaExibicao.forEach(n -> n.setVisible(!ligar));
         tituloExibicao.setVisible(ligar);
+        relogioExibicao.setVisible(ligar);
+        voltarExibicao.setVisible(ligar);
+        avancarExibicao.setVisible(ligar);
         paineisBaixo.setVisible(!ligar && !JanelaPrincipal.lerPreferencia(JanelaPrincipal.PREF_PAINEIS));
         if (ligar) {
             paginaExibicao = 0;
@@ -628,8 +651,8 @@ final class SessaoMestre {
         int linhas = (porPagina + colunas - 1) / colunas;
         double w = Math.min((larg - (colunas - 1) * gap) / colunas, 620);
         double h = Math.min((alt - (linhas - 1) * gap) / linhas, 520);
-        // O card grande tem uns 14,5 em de largura e 12,5 em de altura de conteúdo (mais as margens).
-        double fonte = Math.max(13, Math.min(34, Math.min((w - 36) / 14.5, (h - 28) / 12.5)));
+        // O card grande tem uns 15 em de largura e 12,5 em de altura de conteúdo (mais as margens).
+        double fonte = Math.max(13, Math.min(34, Math.min((w - 36) / 15.2, (h - 28) / 12.5)));
         if (paginaExibicao >= paginasExibicao) {
             paginaExibicao = 0;
         }
